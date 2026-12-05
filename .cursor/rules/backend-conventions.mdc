@@ -1,0 +1,30 @@
+---
+description: SEO App backend — naming, routes, Drizzle, queue producer.
+globs: backend/**/*.ts
+alwaysApply: false
+---
+
+# Backend conventions
+
+## Layers
+
+- **route:** path, Zod validate, perms — no business logic
+- **controller:** `req.validated` + user → one service call → JSON
+- **service:** rules, orchestration, Response shapes; call mappers
+- **mapper:** pure row ↔ DTO
+- **repository:** Drizzle only
+
+## Drizzle
+
+- Schema in `backend/src/db/schema.ts`
+- Dev: no migrations — API startup runs `ensureSchema()` + seed
+- Repositories wrap `db` — services never import `db` directly
+
+## Queue
+
+- Producer only: `enqueueLinkCheck(linkId)`
+- Never run cheerio/fetch in backend services
+
+## Tests
+
+- Route tests under `backend/src/test` or `backend/test`

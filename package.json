@@ -1,0 +1,29 @@
+{
+  "name": "seo-app",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "worker",
+    "frontend"
+  ],
+  "scripts": {
+    "docker:up": "docker compose up -d postgres redis",
+    "docker:down": "docker compose --profile full down",
+    "docker:full": "docker compose --profile full up --build",
+    "dev": "concurrently -n shared,api,worker,web -c blue,green,magenta,cyan \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/backend\" \"npm run dev -w @seo/worker\" \"npm run dev -w @seo/frontend\"",
+    "dev:api": "concurrently -n shared,api,worker -c blue,green,magenta \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/backend\" \"npm run dev -w @seo/worker\"",
+    "build": "npm run build -w @seo/shared && npm run build -w @seo/backend && npm run build -w @seo/worker && npm run build -w @seo/frontend",
+    "check": "npm run typecheck -w @seo/shared && npm run typecheck -w @seo/backend && npm run typecheck -w @seo/worker && npm run typecheck -w @seo/frontend",
+    "db:push": "npm run db:push -w @seo/backend",
+    "db:seed": "npm run db:seed -w @seo/backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

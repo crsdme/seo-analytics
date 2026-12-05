@@ -1,0 +1,30 @@
+---
+description: SEO App — monorepo conventions, stack, naming.
+alwaysApply: true
+---
+
+# Project conventions
+
+## Stack
+
+- npm workspaces: `frontend`, `backend`, `worker`, `packages/shared` (`@seo/*`)
+- PostgreSQL + Drizzle; Redis + BullMQ; Express; React/Vite
+- Zod contracts live in `@seo/shared` — FE and BE import the same schemas
+
+## Naming
+
+- Backend files singular: `link.service.ts`, `project.route.ts`
+- Types often plural payloads: `GetLinksPayload`, `CreateProjectPayload`
+- Type suffixes: `*Query` (z.input) · `*Payload` (z.output) · `*Response` · `*RepoPayload` / `*RepoResult` · `*DTO`
+- IDs: UUID strings
+
+## API
+
+- Routes: `/api/<entity>/<method>` — `get`, `create`, `edit`, `remove`
+- Envelope: `{ status, code, message, data }`
+- Permissions: same string BE `checkPermissions('link.create')` ↔ FE gate
+
+## Docs
+
+- Architecture: `docs/ARCHITECTURE.md`
+- Agent stages: `docs/STAGES.md` — respect stage boundaries

@@ -1,0 +1,14 @@
+---
+description: SEO App worker — BullMQ, FetchTransport, rate limits.
+globs: worker/**/*.ts
+alwaysApply: false
+---
+
+# Worker conventions
+
+- Queue: `link-checks`; job data `{ linkId: string }`
+- MUST use `FetchTransport` (MVP: `DirectFetchTransport`)
+- Per-domain rate limit + jitter before fetch
+- Parse anchors with cheerio; normalize URLs before compare
+- Write `link_checks` row and update `links.status` / `lastCheckedAt` / `nextCheckAt`
+- NEVER implement proxy pool in MVP — keep transport swappable

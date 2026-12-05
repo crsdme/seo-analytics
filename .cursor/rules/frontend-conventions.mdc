@@ -1,0 +1,35 @@
+---
+description: SEO App frontend conventions.
+globs: frontend/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Frontend conventions
+
+## Structure
+
+```
+frontend/src/
+  app/App.tsx, App.css
+  components/Layout, LayoutSidebar, ui/
+  containers/<Name>Page/{index,context,components/}
+  api/hooks/
+  contexts/
+  utils/constants, hooks, lib
+```
+
+- Shell: `components/Layout` + `LayoutSidebar` (shadcn `ui/sidebar`)
+- Nav: `utils/constants/nav.ts` → main `NavMain` (Projects / Links / GSC); footer `NAV_FOOTER_ITEMS` above user (Tools, then Settings → Categories / Users / Roles / Languages / Audit / Integrations under `/settings/*`); titles via i18n `titleKey`
+- Page pattern (Remnants kit): `ActionBar` (PermissionGate + Sheet) + TanStack `DataTable` (URL state via `useListQueryState`, filters, selection bulk where needed, column visibility, skeleton, pagination)
+- Shared kit: `PermissionGate`, `ColumnVisibilityMenu`, `TablePagination`, `TableSelectionDropdown`, `TableActionDropdown`
+- Pages exported from `containers/index.ts`, routed in `app/App.tsx` under Layout `<Outlet />`
+- Import alias `@/` → `src/`
+- i18n: `locales/i18n.ts` (ru default + en); Helmet on list pages
+
+## UI
+
+- Prefer `@/components/ui` primitives from shadcn (`base-nova` / Base UI) via CLI
+- Config: `frontend/components.json`
+- Create/edit entities in right `Sheet` (`sm:max-w-xl`), not full-page forms
+- Forms: RHF + Zod (+ `Field`/`Input`/`Controller`); Sheet forms, not full-page
+- Toasts: `sonner`

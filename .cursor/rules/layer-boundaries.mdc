@@ -1,0 +1,32 @@
+---
+description: SEO App — hard layer boundaries; no mapping in services.
+alwaysApply: true
+---
+
+# Layer boundaries
+
+## Backend pipeline
+
+```
+route → validate → checkPermissions → validateResponse → controller → service → mapper → repository
+```
+
+- MUST: DB↔DTO mapping only in `mappers/`
+- MUST: multi-write via transaction helper when needed
+- MUST: mutating routes use `checkPermissions('entity.action')`
+- NEVER: hand-build entity DTOs in service
+- NEVER: re-check Zod shape in service
+- NEVER: raw SQL/Drizzle in controllers or routes
+- NEVER: fetch external URLs inside API request handlers — enqueue BullMQ jobs
+
+## Worker
+
+- MUST: HTTP fetch only through `FetchTransport`
+- MUST: persist via repositories/shared DB layer — update `LinkCheck` + `Link.status`
+- NEVER: expose HTTP API from worker
+
+## Frontend
+
+- Page shell: `containers/.../XPage/{index,context,components}`
+- MUST: data via React Query hooks under `api/hooks`
+- NEVER: raw axios in presentational components when hooks exist
