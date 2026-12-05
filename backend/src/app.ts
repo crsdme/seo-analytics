@@ -24,6 +24,7 @@ import { pageGroupRouter } from './routes/page-group.route.js'
 import { sitePageRouter } from './routes/site-page.route.js'
 import { userRoleRouter } from './routes/user-role.route.js'
 import { userRouter } from './routes/user.route.js'
+import { notificationRouter } from './routes/notification.route.js'
 
 export function createApp() {
   const app = express()
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/page-groups', pageGroupRouter)
   app.use('/api/keywords', keywordRouter)
   app.use('/api/keyword-segments', keywordSegmentRouter)
+  app.use('/api/notifications', notificationRouter)
 
   app.use(errorMiddleware)
   return app

@@ -2,7 +2,7 @@
 
 Each stage is owned by one agent. Do not expand into another stage’s files unless listed under **Allowed touch**. Fill **Contracts** before coding consumers.
 
-**Completed (do not reopen as stage work):** 0 Docs → 1 Scaffold → 2 Shared → 3 Backend core → 4 Domain API → 5 Worker → 6 Frontend MVP → 7 Compose/smoke → 8 Link enrichment → 9 CSV import/export → 10 Google hub + Sheets → 11 Mini GSC → 12 Index Check → 13 Links donor SERP → 14 Site pages → 15 Semantic core → 16 GA4 → 17 Page cockpit → 18 Drive folder bind/browse → 19 Drive attachments → 20 Content reference sync → 21 Domain Sheet publish (Links) → 21b Keywords → 21c Texts → 22 Master index Sheet. Living source of truth for shipped behavior: `docs/ARCHITECTURE.md`.
+**Completed (do not reopen as stage work):** 0 Docs → 1 Scaffold → 2 Shared → 3 Backend core → 4 Domain API → 5 Worker → 6 Frontend MVP → 7 Compose/smoke → 8 Link enrichment → 9 CSV import/export → 10 Google hub + Sheets → 11 Mini GSC → 12 Index Check → 13 Links donor SERP → 14 Site pages → 15 Semantic core → 16 GA4 → 17 Page cockpit → 18 Drive folder bind/browse → 19 Drive attachments → 20 Content reference sync → 21 Domain Sheet publish (Links) → 21b Keywords → 21c Texts → 22 Master index Sheet → **23 Project access + Users/Roles UX** → **24 In-app notifications**. Living source of truth for shipped behavior: `docs/ARCHITECTURE.md`.
 
 ---
 
@@ -277,10 +277,32 @@ Master Sheet:
 
 ---
 
+## Stage 23 — Project access + Users/Roles UX
+
+| Field | Value |
+|-------|--------|
+| **Owner scope** | `project_members`; replace owner-only access with owner \|\| member \|\| admin; Users form assigns projects; Roles form grouped labeled permissions |
+| **Depends on** | Auth, Projects, Users, UserRoles |
+| **Files** | `project_members` schema/ensure-schema; `project-access.service`; list filters by accessible projects; Users + UserRoles FE; `/api/projects/assignable` |
+| **Contracts** | `UserDTO.projectIds` / `projects[]`; create/edit user `projectIds`; assignable = admin all else owned |
+| **DoD** | Member sees only assigned (+ owned) projects; assertProjectAccess on domain services; Roles UI groups + i18n + other.admin callout |
+| **Out of scope** | Ownership transfer, per-project permission overrides |
+
+## Stage 24 — In-app notifications
+
+| Field | Value |
+|-------|--------|
+| **Owner scope** | In-app inbox + prefs; emit on link status transition and page reference mismatch to owner + members |
+| **Depends on** | Stage 23 membership |
+| **Files** | `@seo/shared` notification schemas; notifications + prefs tables; API; worker emit; header bell; `/notifications`; `/settings/notifications` |
+| **Contracts** | Types: `link.missing`, `link.anchor_mismatch`, `link.error`, `page.reference_mismatch`. Prefs missing = enabled. Permissions `notification.get` / `notification.edit` |
+| **DoD** | Bell badge + list + prefs; transition-only emit; new users work without prefs seed |
+| **Out of scope** | Email/Telegram, Socket.IO, per-project prefs, digests |
+
 ## Parallelism
 
 ```
-[0–22 + 21b + 21c done]
+[0–22 + 21b + 21c done] → 23 project access → 24 notifications
 ```
 
 Drive/Sheets MVP line is complete for documented stages.

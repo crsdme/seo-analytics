@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   CreateProjectPayload,
   EditProjectPayload,
+  GetAssignableProjectsResponse,
   GetProjectsResponse,
   ProjectDTO,
 } from '@seo/shared'
@@ -63,5 +64,18 @@ export function useRemoveProject() {
       await api.post('/api/projects/remove', { ids })
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+  })
+}
+
+export function useAssignableProjects(enabled = true) {
+  return useQuery({
+    queryKey: ['projects', 'assignable'],
+    queryFn: async () => {
+      const { data } = await api.get<Envelope<GetAssignableProjectsResponse>>(
+        '/api/projects/assignable',
+      )
+      return data.data
+    },
+    enabled,
   })
 }

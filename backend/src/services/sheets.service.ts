@@ -161,7 +161,7 @@ async function publishLinksDomain(userId: string, projectId: string) {
   }
 
   const { rows } = await linkRepo.listLinks({
-    ownerId: userId,
+    all: true,
     projectId: project.id,
     page: 1,
     limit: LINKS_PUBLISH_LIMIT,
@@ -315,7 +315,7 @@ async function publishKeywordsDomain(userId: string, projectId: string) {
 
   const [{ rows }, locales] = await Promise.all([
     keywordRepo.listKeywords({
-      ownerId: userId,
+      all: true,
       projectId: project.id,
       page: 1,
       limit: KEYWORDS_PUBLISH_LIMIT,
@@ -470,7 +470,7 @@ async function publishTextsDomain(userId: string, projectId: string) {
 
   const [{ rows: pages }, pageAttachments] = await Promise.all([
     sitePageRepo.listPages({
-      ownerId: userId,
+      all: true,
       projectId: project.id,
       page: 1,
       limit: TEXTS_PUBLISH_LIMIT,

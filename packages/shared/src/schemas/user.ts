@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { paginationQuerySchema, paginatedMetaSchema } from '../common/pagination.js'
 
+export const userProjectRefSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+})
+
+export type UserProjectRef = z.infer<typeof userProjectRefSchema>
+
 export const userDTOSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
@@ -8,6 +15,8 @@ export const userDTOSchema = z.object({
   roleId: z.string().uuid(),
   roleName: z.string().nullable().optional(),
   active: z.boolean(),
+  projectIds: z.array(z.string().uuid()),
+  projects: z.array(userProjectRefSchema),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 })
@@ -35,6 +44,7 @@ export const createUserBodySchema = z.object({
   password: z.string().min(4, { message: 'Минимум 4 символа' }).max(128),
   roleId: z.string().uuid({ message: 'Выберите роль' }),
   active: z.boolean().default(true),
+  projectIds: z.array(z.string().uuid()).default([]),
 })
 
 export type CreateUserPayload = z.output<typeof createUserBodySchema>
@@ -46,6 +56,7 @@ export const editUserBodySchema = z.object({
   password: z.string().min(4).max(128).optional(),
   roleId: z.string().uuid().optional(),
   active: z.boolean().optional(),
+  projectIds: z.array(z.string().uuid()).optional(),
 })
 
 export type EditUserPayload = z.output<typeof editUserBodySchema>

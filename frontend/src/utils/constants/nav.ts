@@ -140,6 +140,11 @@ export const NAV_SETTINGS_ITEM: NavMenuItem = {
       titleKey: 'nav.integrations',
       url: '/settings/integrations',
     },
+    {
+      id: 'notifications',
+      titleKey: 'nav.notificationSettings',
+      url: '/settings/notifications',
+    },
   ],
 }
 

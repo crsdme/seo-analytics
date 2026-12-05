@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { toApiError } from '@/api/errors'
+import { useAssignableProjects } from '@/api/hooks/project'
 import { useUserRoles } from '@/api/hooks/user-role'
+import { SelectMenu } from '@/components/SelectMenu'
 import {
   Button,
   Checkbox,
@@ -30,6 +32,7 @@ function createUserFormSchema(isEdit: boolean) {
       : z.string().min(4, { message: 'Минимум 4 символа' }).max(128),
     roleId: z.string().uuid({ message: 'Выберите роль' }),
     active: z.boolean(),
+    projectIds: z.array(z.string().uuid()),
   })
 }
 
@@ -39,6 +42,7 @@ type UserFormInput = {
   password: string
   roleId: string
   active: boolean
+  projectIds: string[]
 }
 
 type UserFormOutput = UserFormInput
@@ -47,10 +51,19 @@ export function UserForm() {
   const { t } = useTranslation()
   const { isEdit, selected, isSubmitting, submit, closeModal } = useUsersPage()
   const roles = useUserRoles({ limit: 100 })
+  const assignable = useAssignableProjects(true)
 
   const roleItems = useMemo(
     () => (roles.data?.items ?? []).map(r => ({ label: r.name, value: r.id })),
     [roles.data?.items],
+  )
+
+  const projectOptions = useMemo(
+    () => (assignable.data?.items ?? []).map(p => ({
+      value: p.id,
+      label: `${p.name} (${p.domain})`,
+    })),
+    [assignable.data?.items],
   )
 
   const schema = useMemo(() => createUserFormSchema(isEdit), [isEdit])
@@ -63,6 +76,7 @@ export function UserForm() {
       password: '',
       roleId: '',
       active: true,
+      projectIds: [],
     },
   })
 
@@ -73,6 +87,7 @@ export function UserForm() {
       password: '',
       roleId: selected?.roleId ?? roles.data?.items[0]?.id ?? '',
       active: selected?.active ?? true,
+      projectIds: selected?.projectIds ?? [],
     })
   }, [selected, roles.data?.items, form])
 
@@ -84,6 +99,7 @@ export function UserForm() {
         password: values.password,
         roleId: values.roleId,
         active: values.active,
+        projectIds: values.projectIds,
       })
     }
     catch (err) {
@@ -151,9 +167,29 @@ export function UserForm() {
       />
       <Controller
         control={form.control}
+        name="projectIds"
+        render={({ field, fieldState }) => (
+          <Field data-invalid={Boolean(fieldState.error) || undefined}>
+            <FieldLabel>{t('form.projects')}</FieldLabel>
+            <SelectMenu
+              isMulti
+              isSearch
+              options={projectOptions}
+              value={field.value}
+              onValueChange={value => field.onChange(Array.isArray(value) ? value : [])}
+              placeholder={t('form.projectsPlaceholder')}
+              className="w-full"
+            />
+            <p className="text-xs text-muted-foreground">{t('form.projectsHint')}</p>
+            <FieldError>{fieldState.error?.message}</FieldError>
+          </Field>
+        )}
+      />
+      <Controller
+        control={form.control}
         name="active"
         render={({ field }) => (
-          <Field className="flex flex-row items-center gap-2">
+          <Field orientation="horizontal">
             <Checkbox checked={field.value} onCheckedChange={value => field.onChange(!!value)} />
             <FieldLabel>{t('form.active')}</FieldLabel>
           </Field>

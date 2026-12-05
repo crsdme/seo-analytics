@@ -18,7 +18,8 @@ import { mapProjectToDTO } from '../mappers/project.mapper.js'
 import * as attachmentRepo from '../repositories/drive-attachment.repository.js'
 import * as projectRepo from '../repositories/project.repository.js'
 import * as sitePageRepo from '../repositories/site-page.repository.js'
-import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { AppError, NotFoundError } from '../utils/errors.js'
+import { assertProjectAccess } from './project-access.service.js'
 import { recordAudit } from './audit-log.service.js'
 
 const SHEET_MIME = 'application/vnd.google-apps.spreadsheet'
@@ -27,10 +28,7 @@ const META_HEADERS = ['url', 'path', 'title', 'description', 'h1'] as const
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 function isDriveNotFound(err: unknown): boolean {

@@ -13,6 +13,10 @@ export async function getList(req: AuthedRequest, res: Response) {
   res.json(await projectService.getProjects(req.user!.id, payload))
 }
 
+export async function getAssignable(req: AuthedRequest, res: Response) {
+  res.json(await projectService.getAssignableProjects(req.user!.id))
+}
+
 export async function getOne(req: AuthedRequest, res: Response) {
   const { id } = req.validated as { id: string }
   res.json(await projectService.getProject(req.user!.id, id))

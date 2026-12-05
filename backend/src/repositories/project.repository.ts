@@ -1,10 +1,15 @@
-import { and, count, desc, eq, ilike, inArray } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, or, SQL } from 'drizzle-orm'
 import { db } from '../db/client.js'
 import { projects, type ProjectInsert, type ProjectRow } from '../db/schema.js'
 import { buildOrderBy } from '../utils/sort.js'
 
 export type ListProjectsRepoPayload = {
-  ownerId: string
+  /** When true, no ownership/membership filter (admin). */
+  all?: boolean
+  /** Explicit accessible project ids (owner + member). Ignored when `all`. */
+  projectIds?: string[]
+  /** @deprecated prefer projectIds / all — kept for owned-only callers */
+  ownerId?: string
   page: number
   limit: number
   search?: string
@@ -12,10 +17,32 @@ export type ListProjectsRepoPayload = {
 }
 
 export async function listProjects(payload: ListProjectsRepoPayload): Promise<{ rows: ProjectRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
-  if (payload.search) conditions.push(ilike(projects.name, `%${payload.search}%`))
+  const conditions: SQL[] = []
+  if (payload.all) {
+    // no access filter
+  }
+  else if (payload.projectIds) {
+    if (payload.projectIds.length === 0) {
+      return { rows: [], total: 0 }
+    }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
+  else if (payload.ownerId) {
+    conditions.push(eq(projects.ownerId, payload.ownerId))
+  }
+  else {
+    return { rows: [], total: 0 }
+  }
+  if (payload.search) {
+    conditions.push(
+      or(
+        ilike(projects.name, `%${payload.search}%`),
+        ilike(projects.domain, `%${payload.search}%`),
+      )!,
+    )
+  }
 
-  const where = and(...conditions)
+  const where = conditions.length ? and(...conditions) : undefined
   const [{ value: total }] = await db.select({ value: count() }).from(projects).where(where)
   const orderBy = buildOrderBy(
     payload.sort,

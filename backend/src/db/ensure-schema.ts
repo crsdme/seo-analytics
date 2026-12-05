@@ -1107,6 +1107,82 @@ export async function ensureSchema() {
     )
   `)
 
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS project_members (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at timestamptz DEFAULT now() NOT NULL,
+      updated_at timestamptz DEFAULT now() NOT NULL,
+      CONSTRAINT project_members_project_user_unique UNIQUE (project_id, user_id)
+    )
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members (user_id)
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS project_members_project_idx ON project_members (project_id)
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE notification_type AS ENUM (
+        'link.missing',
+        'link.anchor_mismatch',
+        'link.error',
+        'page.reference_mismatch'
+      );
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE notification_entity_type AS ENUM ('link', 'site-page');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type notification_type NOT NULL,
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      entity_type notification_entity_type NOT NULL,
+      entity_id uuid NOT NULL,
+      title text NOT NULL,
+      body text,
+      href text NOT NULL,
+      read_at timestamptz,
+      created_at timestamptz DEFAULT now() NOT NULL
+    )
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS notifications_user_created_idx
+      ON notifications (user_id, created_at DESC)
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS notifications_user_unread_idx
+      ON notifications (user_id, read_at)
+  `)
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS notification_preferences (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type notification_type NOT NULL,
+      enabled boolean DEFAULT true NOT NULL,
+      created_at timestamptz DEFAULT now() NOT NULL,
+      updated_at timestamptz DEFAULT now() NOT NULL,
+      CONSTRAINT notification_preferences_user_type_unique UNIQUE (user_id, type)
+    )
+  `)
+
   // legacy column rename if old email-based schema exists
   await db.execute(sql`
     DO $$ BEGIN

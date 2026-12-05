@@ -8,21 +8,22 @@ import {
 } from '@seo/shared'
 import { mapLinkCategoryToDTO } from '../mappers/link-category.mapper.js'
 import * as categoryRepo from '../repositories/link-category.repository.js'
-import * as projectRepo from '../repositories/project.repository.js'
-import { ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { NotFoundError } from '../utils/errors.js'
+import { toListAccess } from '../utils/repo-access.js'
+import { assertProjectAccess, resolveAccessScope } from './project-access.service.js'
 import { recordAudit } from './audit-log.service.js'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 export async function getLinkCategories(userId: string, payload: GetLinkCategoriesPayload) {
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows, total } = await categoryRepo.listCategories({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     page: payload.page,
     limit: payload.limit,

@@ -22,7 +22,8 @@ export type LinkListRow = LinkRow & {
 }
 
 export async function listLinks(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   page: number
   limit: number
@@ -32,7 +33,11 @@ export async function listLinks(payload: {
   sort?: string
   ids?: string[]
 }): Promise<{ rows: LinkListRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return { rows: [], total: 0 }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(links.projectId, payload.projectId))
   if (payload.categoryId) conditions.push(eq(links.categoryId, payload.categoryId))
   if (payload.status) conditions.push(eq(links.status, payload.status))
@@ -137,11 +142,16 @@ export async function markSerpChecking(ids: string[]): Promise<void> {
 }
 
 export async function summarizeByStatus(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   since: Date
 }): Promise<Record<string, number>> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return {}
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(links.projectId, payload.projectId))
   conditions.push(
     or(
@@ -169,14 +179,12 @@ export async function summarizeByStatus(payload: {
 /** Links whose targetUrl matches any of the SitePage URL variants. */
 export async function listByTargetUrlVariants(payload: {
   projectId: string
-  ownerId: string
   urlVariants: string[]
   limit?: number
 }): Promise<{ rows: LinkListRow[]; total: number }> {
   if (payload.urlVariants.length === 0) return { rows: [], total: 0 }
 
   const where = and(
-    eq(projects.ownerId, payload.ownerId),
     eq(links.projectId, payload.projectId),
     inArray(links.targetUrl, payload.urlVariants),
   )

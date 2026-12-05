@@ -3,6 +3,7 @@ import { env } from '../config/env.js'
 import { db, projects, sitePages, sitePageSnapshots } from '../db/client.js'
 import { waitForDomainSlot } from '../lib/domain-limiter.js'
 import { enrichImageBytes } from '../lib/enrich-image-bytes.js'
+import { maybeEmitPageReferenceMismatch } from '../lib/notifications.js'
 import { parsePageAudit } from '../lib/parse-page-audit.js'
 import { hostnameOf } from '../lib/url.js'
 import type { FetchTransport } from '../transport/types.js'
@@ -73,4 +74,6 @@ export async function processSitePageAudit(sitePageId: string, transport: FetchT
     .update(sitePages)
     .set({ lastAuditedAt: now, updatedAt: now })
     .where(eq(sitePages.id, page.id))
+
+  await maybeEmitPageReferenceMismatch(page.id)
 }

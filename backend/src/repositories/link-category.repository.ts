@@ -13,14 +13,19 @@ export type LinkCategoryListRow = LinkCategoryRow & {
 }
 
 export async function listCategories(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   page: number
   limit: number
   search?: string
   sort?: string
 }): Promise<{ rows: LinkCategoryListRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return { rows: [], total: 0 }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(linkCategories.projectId, payload.projectId))
   if (payload.search) conditions.push(ilike(linkCategories.name, `%${payload.search}%`))
   const where = and(...conditions)
@@ -71,6 +76,18 @@ export async function listByProject(projectId: string): Promise<LinkCategoryRow[
 }
 
 export async function listAllByOwner(ownerId: string): Promise<LinkCategoryRow[]> {
+  return listAllForAccess({ projectIds: (
+    await db.select({ id: projects.id }).from(projects).where(eq(projects.ownerId, ownerId))
+  ).map(r => r.id) })
+}
+
+export async function listAllForAccess(access: {
+  all?: boolean
+  projectIds?: string[]
+}): Promise<LinkCategoryRow[]> {
+  if (!access.all && !access.projectIds?.length) return []
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!access.all) conditions.push(inArray(projects.id, access.projectIds!))
   return db
     .select({
       id: linkCategories.id,
@@ -82,7 +99,7 @@ export async function listAllByOwner(ownerId: string): Promise<LinkCategoryRow[]
     })
     .from(linkCategories)
     .innerJoin(projects, eq(linkCategories.projectId, projects.id))
-    .where(eq(projects.ownerId, ownerId))
+    .where(conditions.length ? and(...conditions) : undefined)
 }
 
 export async function findByIds(ids: string[]): Promise<LinkCategoryRow[]> {

@@ -24,16 +24,15 @@ import * as categoryRepo from '../repositories/link-category.repository.js'
 import * as linkRepo from '../repositories/link.repository.js'
 import * as projectRepo from '../repositories/project.repository.js'
 import { computeNextCheckAt } from '../utils/dates.js'
-import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { AppError, NotFoundError } from '../utils/errors.js'
+import { toListAccess } from '../utils/repo-access.js'
+import { assertProjectAccess, resolveAccessScope } from './project-access.service.js'
 import { getSheetsAdapter } from '../integrations/google/index.js'
 import { buildLinksWorkbook, workbookToRows } from '../utils/link-workbook.js'
 import { recordAudit } from './audit-log.service.js'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 async function assertLinkOwner(linkId: string, userId: string) {
@@ -50,8 +49,11 @@ function periodToSince(period: '7d' | '30d'): Date {
 
 export async function getLinks(userId: string, payload: GetLinksPayload) {
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows, total } = await linkRepo.listLinks({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     page: payload.page,
     limit: payload.limit,
@@ -68,8 +70,11 @@ export async function getLinks(userId: string, payload: GetLinksPayload) {
 
 export async function getLinksSummary(userId: string, payload: GetLinksSummaryPayload) {
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const counts = await linkRepo.summarizeByStatus({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     since: periodToSince(payload.period),
   })
@@ -234,12 +239,14 @@ export async function getSerpInspections(userId: string, payload: GetSerpInspect
 }
 
 async function loadWorkbookLookups(userId: string) {
-  const [projects, categories] = await Promise.all([
-    projectRepo.listAllProjectsByOwner(userId),
-    categoryRepo.listAllByOwner(userId),
-  ])
+  const scope = await resolveAccessScope(userId)
+  const access = toListAccess(scope)
+  const projectRows = scope.mode === 'all'
+    ? (await projectRepo.listProjects({ all: true, page: 1, limit: 5000 })).rows
+    : await projectRepo.findProjectsByIds(scope.projectIds)
+  const categories = await categoryRepo.listAllForAccess(access)
   return {
-    projects: projects.map(p => ({ id: p.id, name: p.name })),
+    projects: projectRows.map(p => ({ id: p.id, name: p.name })),
     categories: categories.map(c => ({
       id: c.id,
       name: c.name,
@@ -255,8 +262,11 @@ export async function exportLinksWorkbook(userId: string, payload: ExportLinksPa
     ?.split(',')
     .map(s => s.trim())
     .filter(Boolean)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows } = await linkRepo.listLinks({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     page: 1,
     limit: payload.limit ?? 5000,
@@ -322,7 +332,9 @@ async function importParsedRows(
   fallbackProjectId: string | undefined,
   parsed: ReturnType<typeof parseLinkImportText>,
 ) {
-  const allCategories = await categoryRepo.listAllByOwner(userId)
+  const allCategories = await categoryRepo.listAllForAccess(
+    toListAccess(await resolveAccessScope(userId)),
+  )
   const byName = new Map(allCategories.map(c => [`${c.projectId}:${c.name.toLowerCase()}`, c.id]))
   const byId = new Map(allCategories.map(c => [c.id, { id: c.id, projectId: c.projectId, name: c.name }]))
 

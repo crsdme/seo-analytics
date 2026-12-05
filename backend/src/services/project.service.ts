@@ -7,20 +7,22 @@ import {
   type RemoveProjectPayload,
 } from '@seo/shared'
 import { mapProjectToDTO } from '../mappers/project.mapper.js'
+import * as projectMemberRepo from '../repositories/project-member.repository.js'
 import * as projectRepo from '../repositories/project.repository.js'
-import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { AppError, NotFoundError } from '../utils/errors.js'
 import { recordAudit } from './audit-log.service.js'
-
-async function assertOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
-}
+import {
+  assertProjectAccess,
+  assertProjectOwnerOrAdmin,
+  isAdminUser,
+  resolveAccessScope,
+} from './project-access.service.js'
 
 export async function getProjects(userId: string, payload: GetProjectsPayload) {
+  const scope = await resolveAccessScope(userId)
   const { rows, total } = await projectRepo.listProjects({
-    ownerId: userId,
+    all: scope.mode === 'all',
+    projectIds: scope.mode === 'ids' ? scope.projectIds : undefined,
     page: payload.page,
     limit: payload.limit,
     search: payload.search,
@@ -32,8 +34,17 @@ export async function getProjects(userId: string, payload: GetProjectsPayload) {
   })
 }
 
+export async function getAssignableProjects(userId: string) {
+  const admin = await isAdminUser(userId)
+  const items = await projectMemberRepo.listAssignableProjects({
+    all: admin,
+    ownerId: admin ? undefined : userId,
+  })
+  return successResponse({ items })
+}
+
 export async function getProject(userId: string, id: string) {
-  const project = await assertOwner(id, userId)
+  const project = await assertProjectAccess(id, userId)
   return successResponse(mapProjectToDTO(project))
 }
 
@@ -61,10 +72,10 @@ export async function createProject(userId: string, payload: CreateProjectPayloa
 }
 
 export async function editProject(userId: string, payload: EditProjectPayload) {
-  const before = await assertOwner(payload.id, userId)
+  const before = await assertProjectAccess(payload.id, userId)
 
   if (payload.domain && payload.domain !== before.domain) {
-    const clash = await projectRepo.findProjectByOwnerAndDomain(userId, payload.domain)
+    const clash = await projectRepo.findProjectByOwnerAndDomain(before.ownerId, payload.domain)
     if (clash) throw new AppError('Project with this domain already exists', 400)
   }
 
@@ -104,7 +115,7 @@ export async function removeProject(userId: string, payload: RemoveProjectPayloa
   const existing = await projectRepo.findProjectsByIds(payload.ids)
   if (existing.length === 0) throw new NotFoundError('Project not found')
   for (const project of existing) {
-    if (project.ownerId !== userId) throw new ForbiddenError()
+    await assertProjectOwnerOrAdmin(project.id, userId)
   }
   const rows = await projectRepo.removeProjects(payload.ids)
 

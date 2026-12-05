@@ -13,14 +13,19 @@ export type KeywordSegmentListRow = KeywordSegmentRow & {
 }
 
 export async function listSegments(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   page: number
   limit: number
   search?: string
   sort?: string
 }): Promise<{ rows: KeywordSegmentListRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return { rows: [], total: 0 }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(keywordSegments.projectId, payload.projectId))
   if (payload.search) conditions.push(ilike(keywordSegments.name, `%${payload.search}%`))
   const where = and(...conditions)
@@ -76,6 +81,20 @@ export async function listByProject(projectId: string): Promise<KeywordSegmentRo
 }
 
 export async function listAllByOwner(ownerId: string): Promise<KeywordSegmentRow[]> {
+  return listAllForAccess({
+    projectIds: (
+      await db.select({ id: projects.id }).from(projects).where(eq(projects.ownerId, ownerId))
+    ).map(r => r.id),
+  })
+}
+
+export async function listAllForAccess(access: {
+  all?: boolean
+  projectIds?: string[]
+}): Promise<KeywordSegmentRow[]> {
+  if (!access.all && !access.projectIds?.length) return []
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!access.all) conditions.push(inArray(projects.id, access.projectIds!))
   return db
     .select({
       id: keywordSegments.id,
@@ -87,7 +106,7 @@ export async function listAllByOwner(ownerId: string): Promise<KeywordSegmentRow
     })
     .from(keywordSegments)
     .innerJoin(projects, eq(keywordSegments.projectId, projects.id))
-    .where(eq(projects.ownerId, ownerId))
+    .where(conditions.length ? and(...conditions) : undefined)
 }
 
 export async function findByProjectAndName(

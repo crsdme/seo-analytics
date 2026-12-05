@@ -18,6 +18,7 @@ export type UserFormValues = {
   password: string
   roleId: string
   active: boolean
+  projectIds: string[]
 }
 
 type UsersPageContextValue = {
@@ -63,6 +64,7 @@ export function UsersPageProvider({ children }: { children: ReactNode }) {
           login: values.login,
           roleId: values.roleId,
           active: values.active,
+          projectIds: values.projectIds,
           ...(values.password ? { password: values.password } : {}),
         })
         toast.success(t('toast.updated'))
@@ -74,6 +76,7 @@ export function UsersPageProvider({ children }: { children: ReactNode }) {
           password: values.password,
           roleId: values.roleId,
           active: values.active,
+          projectIds: values.projectIds,
         })
         toast.success(t('toast.created'))
       }

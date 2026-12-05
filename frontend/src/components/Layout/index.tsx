@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { LanguageButton } from '@/components/LanguageButton'
 import { LayoutSidebar } from '@/components/LayoutSidebar'
+import { NotificationBell } from '@/components/NotificationBell'
 import { LoginDialog } from '@/components/LoginDialog'
 import {
   Separator,
@@ -30,6 +31,7 @@ export default function Layout() {
                 <Separator orientation="vertical" className="mr-2 min-h-6" />
               </div>
               <div className="ml-auto flex items-center gap-2 px-4">
+                <NotificationBell />
                 <LanguageButton />
               </div>
             </header>

@@ -47,7 +47,8 @@ async function attachSegments(rows: KeywordListRow[]): Promise<KeywordListRow[]>
 }
 
 export async function listKeywords(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   page: number
   limit: number
@@ -59,7 +60,11 @@ export async function listKeywords(payload: {
   sort?: string
   ids?: string[]
 }): Promise<{ rows: KeywordListRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return { rows: [], total: 0 }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(keywords.projectId, payload.projectId))
   if (payload.search) conditions.push(ilike(keywords.phrase, `%${payload.search}%`))
   if (payload.locale) conditions.push(eq(keywords.locale, payload.locale))

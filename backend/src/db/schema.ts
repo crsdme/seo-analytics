@@ -96,6 +96,63 @@ export const projects = pgTable('projects', {
   unique('projects_owner_domain_unique').on(table.ownerId, table.domain),
 ])
 
+export const projectMembers = pgTable('project_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique('project_members_project_user_unique').on(table.projectId, table.userId),
+])
+
+export const notificationTypeEnum = pgEnum('notification_type', [
+  'link.missing',
+  'link.anchor_mismatch',
+  'link.error',
+  'page.reference_mismatch',
+])
+
+export const notificationEntityTypeEnum = pgEnum('notification_entity_type', [
+  'link',
+  'site-page',
+])
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  type: notificationTypeEnum('type').notNull(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  entityType: notificationEntityTypeEnum('entity_type').notNull(),
+  entityId: uuid('entity_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  href: text('href').notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const notificationPreferences = pgTable('notification_preferences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  type: notificationTypeEnum('type').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique('notification_preferences_user_type_unique').on(table.userId, table.type),
+])
+
 export const linkCategories = pgTable('link_categories', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -406,6 +463,12 @@ export type UserRow = typeof users.$inferSelect
 export type UserInsert = typeof users.$inferInsert
 export type ProjectRow = typeof projects.$inferSelect
 export type ProjectInsert = typeof projects.$inferInsert
+export type ProjectMemberRow = typeof projectMembers.$inferSelect
+export type ProjectMemberInsert = typeof projectMembers.$inferInsert
+export type NotificationRow = typeof notifications.$inferSelect
+export type NotificationInsert = typeof notifications.$inferInsert
+export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect
+export type NotificationPreferenceInsert = typeof notificationPreferences.$inferInsert
 export type LinkCategoryRow = typeof linkCategories.$inferSelect
 export type LinkCategoryInsert = typeof linkCategories.$inferInsert
 export type LinkRow = typeof links.$inferSelect

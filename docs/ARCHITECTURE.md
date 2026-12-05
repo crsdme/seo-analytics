@@ -91,6 +91,12 @@ Daily property KPIs (sessions, users, engaged sessions, engagement rate) and per
 
 ### User
 `id`, `name`, `login`, `passwordHash`, `roleId`, `active`, timestamps. JWT/`/me` expose flat `permissions[]` resolved from the role.
+Assigned projects via **ProjectMember** (`project_members`: `projectId`, `userId`). Access = owner **or** member **or** `other.admin`. Create project still sets `ownerId` to the creator.
+
+### Notification (in-app)
+`notifications`: per-user inbox rows (`type`, `projectId`, `entityType`/`entityId`, `title`, `body`, `href`, `readAt`).
+`notification_preferences`: per-user toggles by type (missing row = enabled).
+Recipients for project events = owner + members. No email/push in MVP.
 
 ### Language
 `id`, `name`, `code` (unique), `priority`, `main`, `active`, timestamps. Catalog of content locales; UI locale switching uses `ru`/`en` bundles separately.
@@ -152,7 +158,7 @@ Do not collapse SitePage into Link or into GSC page rows — join by normalized 
 
 ## Out of MVP / later
 
-Still deferred until their stages: proxy pool UI, billing, Socket.IO, full OpenAPI, GSC query/country/device dimensions, AI content editor.
+Still deferred until their stages: proxy pool UI, billing, Socket.IO (realtime bell), full OpenAPI, GSC query/country/device dimensions, AI content editor. In-app notifications (Stage 24) ship without Socket.IO — FE polls unread.
 
 **Documented next stages** (see `docs/STAGES.md` — north star + agent boundaries):
 

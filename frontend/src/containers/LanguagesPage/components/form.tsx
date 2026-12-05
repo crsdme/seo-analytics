@@ -107,7 +107,7 @@ export function LanguageForm() {
         control={form.control}
         name="active"
         render={({ field }) => (
-          <Field className="flex flex-row items-center gap-2">
+          <Field orientation="horizontal">
             <Checkbox checked={field.value} onCheckedChange={value => field.onChange(!!value)} />
             <FieldLabel>{t('page.languages.columns.active')}</FieldLabel>
           </Field>
@@ -118,7 +118,7 @@ export function LanguageForm() {
         control={form.control}
         name="main"
         render={({ field }) => (
-          <Field className="flex flex-row items-center gap-2">
+          <Field orientation="horizontal">
             <Checkbox checked={field.value} onCheckedChange={value => field.onChange(!!value)} />
             <FieldLabel>{t('page.languages.columns.main')}</FieldLabel>
           </Field>

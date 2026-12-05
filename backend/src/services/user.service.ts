@@ -8,10 +8,23 @@ import {
   type RemoveUserPayload,
 } from '@seo/shared'
 import { mapUserToDTO } from '../mappers/user.mapper.js'
+import * as projectMemberRepo from '../repositories/project-member.repository.js'
 import * as userRoleRepo from '../repositories/user-role.repository.js'
 import * as userRepo from '../repositories/user.repository.js'
 import { AppError, NotFoundError } from '../utils/errors.js'
 import { recordAudit } from './audit-log.service.js'
+import { assertAssignableProjectIds } from './project-access.service.js'
+
+async function projectsForUsers(userIds: string[]) {
+  const rows = await projectMemberRepo.listMembersByUserIds(userIds)
+  const map = new Map<string, Array<{ id: string; name: string }>>()
+  for (const row of rows) {
+    const list = map.get(row.userId) ?? []
+    list.push({ id: row.projectId, name: row.projectName })
+    map.set(row.userId, list)
+  }
+  return map
+}
 
 export async function getUsers(payload: GetUsersPayload) {
   const { rows, total } = await userRepo.listUsers({
@@ -21,8 +34,9 @@ export async function getUsers(payload: GetUsersPayload) {
     roleId: payload.roleId,
     sort: payload.sort,
   })
+  const projectMap = await projectsForUsers(rows.map(r => r.id))
   return successResponse({
-    items: rows.map(mapUserToDTO),
+    items: rows.map(row => mapUserToDTO(row, projectMap.get(row.id) ?? [])),
     meta: paginatedMeta(payload.page, payload.limit, total),
   })
 }
@@ -34,6 +48,8 @@ export async function createUser(actorUserId: string, payload: CreateUserPayload
   const existing = await userRepo.findUserByLogin(payload.login)
   if (existing) throw new AppError('Login already exists', 400)
 
+  await assertAssignableProjectIds(actorUserId, payload.projectIds)
+
   const passwordHash = await bcrypt.hash(payload.password, 10)
   const row = await userRepo.createUser({
     name: payload.name,
@@ -42,7 +58,9 @@ export async function createUser(actorUserId: string, payload: CreateUserPayload
     roleId: payload.roleId,
     active: payload.active,
   })
+  await projectMemberRepo.replaceUserMemberships(row.id, payload.projectIds)
   const withRole = await userRepo.findUserRowById(row.id)
+  const projects = (await projectsForUsers([row.id])).get(row.id) ?? []
 
   await recordAudit({
     resourceType: 'user',
@@ -54,7 +72,7 @@ export async function createUser(actorUserId: string, payload: CreateUserPayload
     omit: ['roleName'],
   })
 
-  return successResponse(mapUserToDTO(withRole!), 'Created', 201)
+  return successResponse(mapUserToDTO(withRole!, projects), 'Created', 201)
 }
 
 export async function editUser(actorUserId: string, payload: EditUserPayload) {
@@ -71,6 +89,10 @@ export async function editUser(actorUserId: string, payload: EditUserPayload) {
     if (clash) throw new AppError('Login already exists', 400)
   }
 
+  if (payload.projectIds) {
+    await assertAssignableProjectIds(actorUserId, payload.projectIds)
+  }
+
   const passwordHash = payload.password
     ? await bcrypt.hash(payload.password, 10)
     : undefined
@@ -85,6 +107,10 @@ export async function editUser(actorUserId: string, payload: EditUserPayload) {
   })
   if (!row) throw new NotFoundError('User not found')
 
+  if (payload.projectIds) {
+    await projectMemberRepo.replaceUserMemberships(payload.id, payload.projectIds)
+  }
+
   await recordAudit({
     resourceType: 'user',
     resourceId: row.id,
@@ -96,7 +122,8 @@ export async function editUser(actorUserId: string, payload: EditUserPayload) {
   })
 
   const withRole = await userRepo.findUserRowById(row.id)
-  return successResponse(mapUserToDTO(withRole!), 'Updated')
+  const projects = (await projectsForUsers([row.id])).get(row.id) ?? []
+  return successResponse(mapUserToDTO(withRole!, projects), 'Updated')
 }
 
 export async function removeUsers(actorUserId: string, payload: RemoveUserPayload) {
@@ -116,7 +143,7 @@ export async function removeUsers(actorUserId: string, payload: RemoveUserPayloa
   }
 
   return successResponse(
-    rows.map(r => mapUserToDTO({ ...r, roleName: null })),
+    rows.map(r => mapUserToDTO({ ...r, roleName: null }, [])),
     'Removed',
   )
 }

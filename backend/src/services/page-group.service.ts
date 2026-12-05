@@ -8,21 +8,22 @@ import {
 } from '@seo/shared'
 import { mapPageGroupToDTO } from '../mappers/page-group.mapper.js'
 import * as groupRepo from '../repositories/page-group.repository.js'
-import * as projectRepo from '../repositories/project.repository.js'
-import { ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { NotFoundError } from '../utils/errors.js'
+import { toListAccess } from '../utils/repo-access.js'
+import { assertProjectAccess, resolveAccessScope } from './project-access.service.js'
 import { recordAudit } from './audit-log.service.js'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 export async function getPageGroups(userId: string, payload: GetPageGroupsPayload) {
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows, total } = await groupRepo.listGroups({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     page: payload.page,
     limit: payload.limit,

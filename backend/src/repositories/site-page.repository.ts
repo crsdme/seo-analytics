@@ -53,7 +53,8 @@ async function attachGroups(rows: SitePageListRow[]): Promise<SitePageListRow[]>
 }
 
 export async function listPages(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   groupId?: string
   withoutGroup?: boolean
@@ -65,7 +66,11 @@ export async function listPages(payload: {
   search?: string
   sort?: string
 }): Promise<{ rows: SitePageListRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return { rows: [], total: 0 }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(sitePages.projectId, payload.projectId))
   if (payload.source) conditions.push(eq(sitePages.source, payload.source))
   if (payload.search) {

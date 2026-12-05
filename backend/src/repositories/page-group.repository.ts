@@ -13,14 +13,19 @@ export type PageGroupListRow = PageGroupRow & {
 }
 
 export async function listGroups(payload: {
-  ownerId: string
+  all?: boolean
+  projectIds?: string[]
   projectId?: string
   page: number
   limit: number
   search?: string
   sort?: string
 }): Promise<{ rows: PageGroupListRow[]; total: number }> {
-  const conditions = [eq(projects.ownerId, payload.ownerId)]
+  const conditions: ReturnType<typeof eq>[] = []
+  if (!payload.all) {
+    if (!payload.projectIds?.length) return { rows: [], total: 0 }
+    conditions.push(inArray(projects.id, payload.projectIds))
+  }
   if (payload.projectId) conditions.push(eq(pageGroups.projectId, payload.projectId))
   if (payload.search) conditions.push(ilike(pageGroups.name, `%${payload.search}%`))
   const where = and(...conditions)

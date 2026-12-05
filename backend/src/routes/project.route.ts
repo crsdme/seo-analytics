@@ -7,8 +7,10 @@ import {
   removeProjectBodySchema,
 } from '@seo/shared'
 import * as projectController from '../controllers/project.controller.js'
-import { checkPermissions, requireAuth } from '../middleware/auth.middleware.js'
+import { hasPermission } from '@seo/shared'
+import { checkPermissions, requireAuth, type AuthedRequest } from '../middleware/auth.middleware.js'
 import { validate } from '../middleware/validate.middleware.js'
+import { ForbiddenError, UnauthorizedError } from '../utils/errors.js'
 
 export const projectRouter = Router()
 
@@ -20,6 +22,27 @@ projectRouter.get(
   validate(getProjectsQuerySchema, 'query'),
   (req, res, next) => {
     projectController.getList(req, res).catch(next)
+  },
+)
+
+projectRouter.get(
+  '/assignable',
+  (req: AuthedRequest, _res, next) => {
+    if (!req.user) {
+      next(new UnauthorizedError())
+      return
+    }
+    if (
+      !hasPermission(req.user.permissions, 'user.create')
+      && !hasPermission(req.user.permissions, 'user.edit')
+    ) {
+      next(new ForbiddenError())
+      return
+    }
+    next()
+  },
+  (req, res, next) => {
+    projectController.getAssignable(req, res).catch(next)
   },
 )
 

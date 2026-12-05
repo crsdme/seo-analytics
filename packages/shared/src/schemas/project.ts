@@ -77,6 +77,17 @@ export const getProjectBodySchema = z.object({
   id: z.string().uuid(),
 })
 
+/** Projects the current user may assign to another user (admin: all; else: owned). */
+export const getAssignableProjectsResponseSchema = z.object({
+  items: z.array(z.object({
+    id: z.string().uuid(),
+    name: z.string().min(1),
+    domain: z.string().min(1),
+  })),
+})
+
+export type GetAssignableProjectsResponse = z.infer<typeof getAssignableProjectsResponseSchema>
+
 export const parseGetProjects = (input: unknown) => getProjectsQuerySchema.parse(input)
 export const parseCreateProject = (input: unknown) => createProjectBodySchema.parse(input)
 export const parseEditProject = (input: unknown) => editProjectBodySchema.parse(input)

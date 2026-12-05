@@ -15,6 +15,7 @@ import {
 import { exportText, GOOGLE_SHEET_MIME } from '../integrations/google/drive.js'
 import { DRIVE_SCOPE } from '../integrations/google/oauth.js'
 import { readSheetRange } from '../integrations/google/sheets.js'
+import { maybeEmitPageReferenceMismatch } from '../lib/notifications.js'
 import { hashReferenceText } from '../lib/parse-reference-hash.js'
 
 type Attachment = typeof driveAttachments.$inferSelect
@@ -156,4 +157,6 @@ export async function processSitePageReferenceSync(sitePageId: string): Promise<
     .insert(sitePageReferences)
     .values(values)
     .onConflictDoUpdate({ target: sitePageReferences.sitePageId, set })
+
+  await maybeEmitPageReferenceMismatch(sitePageId)
 }

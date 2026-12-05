@@ -20,6 +20,7 @@ export function App() {
         <Route path="site-pages" element={<Pages.SitePagesPage />} />
         <Route path="site-pages/:id" element={<Pages.SitePageDetailPage />} />
         <Route path="keywords" element={<Pages.KeywordsPage />} />
+        <Route path="notifications" element={<Pages.NotificationsPage />} />
 
         <Route path="settings/categories" element={<Pages.CategoriesPage />} />
         <Route path="settings/page-groups" element={<Pages.PageGroupsPage />} />
@@ -29,6 +30,7 @@ export function App() {
         <Route path="settings/languages" element={<Pages.LanguagesPage />} />
         <Route path="settings/audit-logs" element={<Pages.AuditLogsPage />} />
         <Route path="settings/integrations" element={<Pages.IntegrationsPage />} />
+        <Route path="settings/notifications" element={<Pages.NotificationSettingsPage />} />
         <Route path="settings" element={<Navigate to="/settings/categories" replace />} />
 
         <Route path="categories" element={<Navigate to="/settings/categories" replace />} />

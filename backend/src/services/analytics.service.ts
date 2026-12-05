@@ -15,15 +15,12 @@ import {
   getGaPerformanceSyncStatus,
 } from '../queue/ga-performance.queue.js'
 import * as analyticsRepo from '../repositories/analytics.repository.js'
-import * as projectRepo from '../repositories/project.repository.js'
 import { toIso } from '../utils/dates.js'
-import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { AppError } from '../utils/errors.js'
+import { assertProjectAccess } from './project-access.service.js'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 function summarize(

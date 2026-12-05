@@ -60,6 +60,53 @@ export const projects = pgTable('projects', {
   googleConnectionId: uuid('google_connection_id'),
 })
 
+export const projectMembers = pgTable('project_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique('project_members_project_user_unique').on(table.projectId, table.userId),
+])
+
+export const notificationTypeEnum = pgEnum('notification_type', [
+  'link.missing',
+  'link.anchor_mismatch',
+  'link.error',
+  'page.reference_mismatch',
+])
+
+export const notificationEntityTypeEnum = pgEnum('notification_entity_type', [
+  'link',
+  'site-page',
+])
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  type: notificationTypeEnum('type').notNull(),
+  projectId: uuid('project_id').notNull(),
+  entityType: notificationEntityTypeEnum('entity_type').notNull(),
+  entityId: uuid('entity_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  href: text('href').notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const notificationPreferences = pgTable('notification_preferences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  type: notificationTypeEnum('type').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique('notification_preferences_user_type_unique').on(table.userId, table.type),
+])
+
 export const linkDiscoverJobStatusEnum = pgEnum('link_discover_job_status', [
   'pending',
   'running',

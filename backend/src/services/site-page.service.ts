@@ -41,11 +41,12 @@ import * as analyticsRepo from '../repositories/analytics.repository.js'
 import * as gscRepo from '../repositories/gsc.repository.js'
 import * as keywordRepo from '../repositories/keyword.repository.js'
 import * as linkRepo from '../repositories/link.repository.js'
-import * as projectRepo from '../repositories/project.repository.js'
 import * as groupRepo from '../repositories/page-group.repository.js'
 import * as sitePageRepo from '../repositories/site-page.repository.js'
 import { toIso } from '../utils/dates.js'
-import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { AppError, NotFoundError } from '../utils/errors.js'
+import { toListAccess } from '../utils/repo-access.js'
+import { assertProjectAccess, resolveAccessScope } from './project-access.service.js'
 import {
   cockpitPathVariants,
   cockpitUrlVariants,
@@ -56,10 +57,7 @@ import {
 import { recordAudit } from './audit-log.service.js'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 async function assertPageOwner(pageId: string, userId: string) {
@@ -81,8 +79,11 @@ async function assertGroupsInProject(groupIds: string[] | undefined, projectId: 
 
 export async function getSitePages(userId: string, payload: GetSitePagesPayload) {
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows, total } = await sitePageRepo.listPages({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     groupId: payload.groupId,
     withoutGroup: payload.withoutGroup,
@@ -501,7 +502,6 @@ export async function getCockpit(userId: string, payload: GetSitePageCockpitPayl
       : Promise.resolve(undefined),
     linkRepo.listByTargetUrlVariants({
       projectId: page.projectId,
-      ownerId: userId,
       urlVariants,
       limit: 100,
     }),

@@ -79,6 +79,18 @@ export function useColumns() {
         header: ({ column }) => sortHeader(column, t('page.users.columns.role')),
         cell: ({ getValue }) => getValue() || '—',
       }),
+      columnHelper.accessor('projects', {
+        id: 'projects',
+        meta: { title: t('page.users.columns.projects'), defaultVisible: true },
+        enableSorting: false,
+        header: t('page.users.columns.projects'),
+        cell: ({ getValue }) => {
+          const projects = getValue()
+          if (!projects.length) return '—'
+          if (projects.length <= 2) return projects.map(p => p.name).join(', ')
+          return t('page.users.columns.projectsCount', { count: projects.length })
+        },
+      }),
       columnHelper.accessor('active', {
         id: 'active',
         meta: { title: t('page.users.columns.active'), defaultVisible: true },

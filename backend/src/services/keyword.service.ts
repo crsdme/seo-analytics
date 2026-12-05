@@ -22,16 +22,15 @@ import * as keywordSegmentRepo from '../repositories/keyword-segment.repository.
 import * as languageRepo from '../repositories/language.repository.js'
 import * as projectRepo from '../repositories/project.repository.js'
 import * as sitePageRepo from '../repositories/site-page.repository.js'
-import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js'
+import { AppError, NotFoundError } from '../utils/errors.js'
+import { toListAccess } from '../utils/repo-access.js'
+import { assertProjectAccess, resolveAccessScope } from './project-access.service.js'
 import { buildKeywordsWorkbook } from '../utils/keyword-workbook.js'
 import { workbookToRows } from '../utils/link-workbook.js'
 import { recordAudit } from './audit-log.service.js'
 
 async function assertProjectOwner(projectId: string, userId: string) {
-  const project = await projectRepo.findProjectById(projectId)
-  if (!project) throw new NotFoundError('Project not found')
-  if (project.ownerId !== userId) throw new ForbiddenError()
-  return project
+  return assertProjectAccess(projectId, userId)
 }
 
 async function assertKeywordOwner(keywordId: string, userId: string) {
@@ -60,8 +59,11 @@ async function assertSegmentsInProject(
 
 export async function getKeywords(userId: string, payload: GetKeywordsPayload) {
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows, total } = await keywordRepo.listKeywords({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     page: payload.page,
     limit: payload.limit,
@@ -225,8 +227,15 @@ export async function detachPages(userId: string, payload: DetachKeywordPagesPay
 }
 
 async function loadWorkbookProjects(userId: string) {
-  const projects = await projectRepo.listAllProjectsByOwner(userId)
-  return projects.map(p => ({ id: p.id, name: p.name }))
+  const scope = await resolveAccessScope(userId)
+  const projectRows = scope.mode === 'all'
+    ? (await projectRepo.listProjects({ all: true, page: 1, limit: 5000 })).rows
+    : await projectRepo.findProjectsByIds(scope.projectIds)
+  return projectRows.map(p => ({ id: p.id, name: p.name }))
+}
+
+async function loadAccessibleSegments(userId: string) {
+  return keywordSegmentRepo.listAllForAccess(toListAccess(await resolveAccessScope(userId)))
 }
 
 async function resolveImportSegmentIds(params: {
@@ -285,15 +294,18 @@ export async function exportKeywordsWorkbook(userId: string, payload: ExportKeyw
   if (payload.projectId) await assertProjectOwner(payload.projectId, userId)
   const [projects, segments, locales] = await Promise.all([
     loadWorkbookProjects(userId),
-    keywordSegmentRepo.listAllByOwner(userId),
+    loadAccessibleSegments(userId),
     loadWorkbookLocales(),
   ])
   const ids = payload.ids
     ?.split(',')
     .map(s => s.trim())
     .filter(Boolean)
+  const access = payload.projectId
+    ? { all: true as const }
+    : toListAccess(await resolveAccessScope(userId))
   const { rows } = await keywordRepo.listKeywords({
-    ownerId: userId,
+    ...access,
     projectId: payload.projectId,
     page: 1,
     limit: payload.limit ?? 20000,
@@ -325,7 +337,7 @@ export async function exportKeywordsWorkbook(userId: string, payload: ExportKeyw
 export async function downloadKeywordsTemplate(userId: string) {
   const [projects, segments, locales] = await Promise.all([
     loadWorkbookProjects(userId),
-    keywordSegmentRepo.listAllByOwner(userId),
+    loadAccessibleSegments(userId),
     loadWorkbookLocales(),
   ])
   return buildKeywordsWorkbook({
@@ -345,7 +357,7 @@ async function importParsedRows(
   let updated = 0
   let skipped = 0
   const errors: Array<{ row: number; message: string }> = []
-  const allSegments = await keywordSegmentRepo.listAllByOwner(userId)
+  const allSegments = await loadAccessibleSegments(userId)
   const byName = new Map(allSegments.map(s => [`${s.projectId}:${s.name.toLowerCase()}`, s.id]))
 
   for (const item of parsed) {

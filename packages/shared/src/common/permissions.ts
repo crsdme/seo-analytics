@@ -43,12 +43,58 @@ export const PERMISSIONS = [
   'language.remove',
   'audit-log.get',
   'integration.google',
+  'notification.get',
+  'notification.edit',
 ] as const
 
 
 export type Permission = (typeof PERMISSIONS)[number]
 
 export const ALL_PERMISSIONS: Permission[] = [...PERMISSIONS]
+
+/** UI grouping for role permission checkboxes (by entity prefix). */
+export const PERMISSION_GROUP_ORDER = [
+  'project',
+  'link-category',
+  'link',
+  'site-page',
+  'page-group',
+  'keyword',
+  'keyword-segment',
+  'user',
+  'user-role',
+  'language',
+  'audit-log',
+  'integration',
+  'notification',
+] as const
+
+export type PermissionGroupId = (typeof PERMISSION_GROUP_ORDER)[number]
+
+export type PermissionGroup = {
+  id: PermissionGroupId | 'other'
+  permissions: Permission[]
+}
+
+export function groupPermissions(permissions: readonly Permission[] = PERMISSIONS): PermissionGroup[] {
+  const buckets = new Map<string, Permission[]>()
+  for (const permission of permissions) {
+    const prefix = permission.split('.')[0] ?? 'other'
+    const list = buckets.get(prefix) ?? []
+    list.push(permission)
+    buckets.set(prefix, list)
+  }
+  const groups: PermissionGroup[] = []
+  for (const id of PERMISSION_GROUP_ORDER) {
+    const list = buckets.get(id)
+    if (list?.length) groups.push({ id, permissions: list })
+    buckets.delete(id)
+  }
+  for (const [id, list] of buckets) {
+    if (list.length) groups.push({ id: id as PermissionGroup['id'], permissions: list })
+  }
+  return groups
+}
 
 export function hasPermission(userPermissions: string[], required: Permission | string): boolean {
   return userPermissions.includes(required) || userPermissions.includes('other.admin')
