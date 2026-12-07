@@ -8,6 +8,7 @@ import { authRouter } from './routes/auth.route.js'
 import { healthRouter } from './routes/health.route.js'
 import { linkCategoryRouter } from './routes/link-category.route.js'
 import { indexCheckRouter } from './routes/index-check.route.js'
+import { textRouter } from './routes/text.route.js'
 import { linkDiscoverRouter } from './routes/link-discover.route.js'
 import { linkRouter } from './routes/link.route.js'
 import { projectRouter } from './routes/project.route.js'
@@ -60,6 +61,7 @@ export function createApp() {
   app.use('/api/keywords', keywordRouter)
   app.use('/api/keyword-segments', keywordSegmentRouter)
   app.use('/api/notifications', notificationRouter)
+  app.use('/api/text', textRouter)
 
   app.use(errorMiddleware)
   return app

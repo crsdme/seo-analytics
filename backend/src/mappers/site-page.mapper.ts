@@ -6,6 +6,7 @@ import {
   type SitePageDTO,
   type SitePageKeywordCheck,
   type SitePageKeywordDTO,
+  type SitePageLinkedTextDocument,
   type PageGroupRef,
   type SitePageReferenceDTO,
   type SitePageSnapshotDTO,
@@ -17,6 +18,7 @@ import type {
   SitePageRow,
   SitePageSnapshotRow,
   SitemapImportJobRow,
+  TextDocumentRow,
 } from '../db/schema.js'
 import { toIso, toIsoRequired } from '../utils/dates.js'
 
@@ -25,7 +27,10 @@ export type SitePageKeywordJoined = SitePageKeywordRow & {
   locale: string | null
 }
 
-export type SitePageListRow = SitePageRow & {
+export type SitePageListRow = Omit<SitePageRow, 'textBrief' | 'textDraft' | 'textDraftUpdatedAt'> & {
+  textBrief?: SitePageRow['textBrief']
+  textDraft?: SitePageRow['textDraft']
+  textDraftUpdatedAt?: SitePageRow['textDraftUpdatedAt']
   projectName?: string | null
   projectDomain?: string | null
   latestTitle?: string | null
@@ -142,11 +147,24 @@ export function mapSitePageReferenceToDTO(
   }
 }
 
+export function mapLinkedTextDocumentToDTO(row: TextDocumentRow | null | undefined): SitePageLinkedTextDocument | null {
+  if (!row) return null
+  return {
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    driveUrl: row.driveUrl,
+    driveFileId: row.driveFileId,
+    updatedAt: toIsoRequired(row.updatedAt),
+  }
+}
+
 export function mapSitePageDetailToDTO(input: {
   page: SitePageListRow
   keywords: SitePageKeywordJoined[]
   latestSnapshot: SitePageSnapshotRow | null
   reference?: SitePageReferenceRow | null
+  textDocument?: TextDocumentRow | null
 }): SitePageDetailDTO {
   return {
     ...mapSitePageToDTO(input.page),
@@ -154,6 +172,7 @@ export function mapSitePageDetailToDTO(input: {
     latestSnapshot: input.latestSnapshot ? mapSitePageSnapshotToDTO(input.latestSnapshot) : null,
     keywordChecks: buildKeywordChecks(input.keywords, input.latestSnapshot),
     reference: mapSitePageReferenceToDTO(input.reference, input.latestSnapshot),
+    textDocument: mapLinkedTextDocumentToDTO(input.textDocument),
   }
 }
 

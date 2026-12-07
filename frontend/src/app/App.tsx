@@ -1,7 +1,12 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 
 import Layout from '@/components/Layout'
 import * as Pages from '@/containers'
+
+function LegacyTextEditorRedirect() {
+  const { id } = useParams()
+  return <Navigate to={id ? `/text-editor/${id}` : '/text-editor'} replace />
+}
 
 export function App() {
   return (
@@ -13,6 +18,12 @@ export function App() {
         <Route path="links" element={<Pages.LinksPage />} />
         <Route path="tools/link-discover" element={<Pages.DiscoverPage />} />
         <Route path="tools/index-check" element={<Pages.IndexCheckPage />} />
+        <Route path="text-editor" element={<Pages.TextStudioPage />} />
+        <Route path="text-editor/:id" element={<Pages.TextStudioEditorPage />} />
+        <Route path="tools/text-studio" element={<Navigate to="/text-editor" replace />} />
+        <Route path="tools/text-studio/:id" element={<LegacyTextEditorRedirect />} />
+        <Route path="text-studio" element={<Navigate to="/text-editor" replace />} />
+        <Route path="text-studio/:id" element={<LegacyTextEditorRedirect />} />
         <Route path="discover" element={<Navigate to="/tools/link-discover" replace />} />
         <Route path="gsc" element={<Pages.GscPage />} />
         <Route path="analytics" element={<Pages.AnalyticsPage />} />

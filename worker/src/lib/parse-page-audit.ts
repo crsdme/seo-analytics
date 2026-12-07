@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
 import * as cheerio from 'cheerio'
-import type {
-  SitePageHeading,
-  SitePageHeadingsSummary,
-  SitePageHreflang,
-  SitePageImage,
-  SitePageImagesSummary,
-  SitePageLinksSummary,
-  SitePageOutgoingLink,
+import {
+  resolveContentSelector,
+  type SitePageHeading,
+  type SitePageHeadingsSummary,
+  type SitePageHreflang,
+  type SitePageImage,
+  type SitePageImagesSummary,
+  type SitePageLinksSummary,
+  type SitePageOutgoingLink,
 } from '@seo/shared'
 import { parseRobotsSignals } from './parse-links.js'
 import { hostnameOf, normalizeUrl } from './url.js'
@@ -174,15 +175,22 @@ export function parsePageAudit(
   // strip non-content for excerpt/hash
   $('script, style, noscript').remove()
   let contentText = $('body').text() || $.root().text()
-  const selector = contentSelector?.trim()
-  if (selector) {
-    try {
-      const scoped = $(selector).first()
-      if (scoped.length > 0) contentText = scoped.text()
+  // Comma-separated CSS list supported (e.g. `h1, .seo-app-content`) — all matches, document order.
+  const selector = resolveContentSelector(contentSelector)
+  try {
+    const scoped = $(selector)
+    if (scoped.length > 0) {
+      const parts: string[] = []
+      scoped.each((_, el) => {
+        const piece = collapseWs($(el).text())
+        if (piece) parts.push(piece)
+      })
+      if (parts.length > 0) contentText = parts.join(' ')
     }
-    catch {
-      // invalid selector → fall back to body
-    }
+    // no matches → keep body fallback
+  }
+  catch {
+    // invalid selector → fall back to body
   }
   const bodyText = collapseWs(contentText)
   const textExcerpt = bodyText ? bodyText.slice(0, EXCERPT_MAX) : null

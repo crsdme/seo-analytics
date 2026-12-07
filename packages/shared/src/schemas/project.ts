@@ -1,6 +1,17 @@
 import { z } from 'zod'
 import { paginationQuerySchema, paginatedMetaSchema } from '../common/pagination.js'
 
+/** Recommended CSS class sites wrap main copy in for audit/coverage. */
+export const SEO_CONTENT_CLASS = 'seo-app-content'
+/** Default CSS selector when project.contentSelector is empty. */
+export const DEFAULT_CONTENT_SELECTOR = `.${SEO_CONTENT_CLASS}`
+
+/** Effective selector for page audit text extract. */
+export function resolveContentSelector(contentSelector?: string | null): string {
+  const trimmed = contentSelector?.trim()
+  return trimmed || DEFAULT_CONTENT_SELECTOR
+}
+
 export const projectDTOSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
@@ -9,7 +20,11 @@ export const projectDTOSchema = z.object({
   gscPropertyUri: z.string().nullable(),
   gaPropertyId: z.string().nullable(),
   driveFolderId: z.string().nullable(),
-  /** Optional CSS selector for main content (audit textHash/excerpt + reference coverage). */
+  /**
+   * CSS selector(s) for main content (audit textHash/excerpt + reference coverage).
+   * Comma-separated list OK (e.g. `h1, .seo-app-content`) — all matches concatenated.
+   * Empty/null → DEFAULT_CONTENT_SELECTOR (`.seo-app-content`).
+   */
   contentSelector: z.string().nullable(),
   /** Google Spreadsheet id for the project Master index Sheet (Stage 22). App-owned. */
   masterSheetId: z.string().nullable(),

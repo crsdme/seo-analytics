@@ -1,3 +1,4 @@
+import { DEFAULT_CONTENT_SELECTOR, SEO_CONTENT_CLASS } from '@seo/shared'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -70,7 +71,7 @@ export function ProjectForm() {
       gscPropertyUri: '',
       gaPropertyId: '',
       driveFolderId: '',
-      contentSelector: '',
+      contentSelector: DEFAULT_CONTENT_SELECTOR,
     },
   })
 
@@ -87,7 +88,7 @@ export function ProjectForm() {
       gscPropertyUri: selected?.gscPropertyUri ?? '',
       gaPropertyId: selected?.gaPropertyId ?? '',
       driveFolderId: selected?.driveFolderId ?? '',
-      contentSelector: selected?.contentSelector ?? '',
+      contentSelector: selected?.contentSelector ?? DEFAULT_CONTENT_SELECTOR,
     })
     setBoundFolderId(selected?.driveFolderId ?? null)
     setBoundFolderName(null)
@@ -320,10 +321,18 @@ export function ProjectForm() {
             <FieldLabel>{t('page.projects.form.contentSelector')}</FieldLabel>
             <Input
               {...form.register('contentSelector')}
-              placeholder="main, article, #content"
+              placeholder={DEFAULT_CONTENT_SELECTOR}
               aria-invalid={Boolean(form.formState.errors.contentSelector) || undefined}
             />
-            <p className="text-xs text-muted-foreground">{t('page.projects.form.contentSelectorHint')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('page.projects.form.contentSelectorHint', { selector: DEFAULT_CONTENT_SELECTOR })}
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {`h1, .${SEO_CONTENT_CLASS}`}
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {`<div class="${SEO_CONTENT_CLASS}">…</div>`}
+            </p>
             <FieldError>{form.formState.errors.contentSelector?.message}</FieldError>
           </Field>
 

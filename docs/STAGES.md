@@ -198,17 +198,17 @@ Master Sheet:
 
 ### Stage 20 — parse convention
 
-- **Doc** (`application/vnd.google-apps.document`): Drive `files.export` → `text/plain`
+- **Doc** (`application/vnd.google-apps.document`): Docs API `documents.get(includeTabsContent)` → plain text from tab **TEXT** (fallback: first tab / legacy body); **BRIEF** tab ignored for page compare
 - **Sheet** (`application/vnd.google-apps.spreadsheet`): Sheets `values.get` first sheet `A:Z`
 - **meta_source Doc:** labeled lines `title:`, `description:`|`meta_description:`, `h1:` (case-insensitive)
 - **meta_source Sheet:** header row + optional `url`/`path` match to the site page; single data row if no url column
-- **text_source:** collapse whitespace → SHA-256 + 4k excerpt (Doc full text / Sheet cells joined)
+- **text_source:** collapse whitespace → SHA-256 + 4k excerpt (Doc TEXT tab / Sheet cells joined). Text Editor Push binds `text_source` and enqueues this sync
 - Stored on `site_page_references`; match flags computed vs latest snapshot on read
 
 ### Stage 20.1 — coverage + template generate
 
 - **Text match:** coverage (`expected` contained in live excerpt) + `textCoveragePct`; hash equality is secondary (`textHashMatch`)
-- **Project `contentSelector`:** optional CSS; scopes audit textHash/excerpt (and thus coverage live side)
+- **Project `contentSelector`:** CSS for main copy (comma list OK, e.g. `h1, .seo-app-content` — all matches joined); empty → default `.seo-app-content`; if none match → `body`. Scopes audit textHash/excerpt (coverage live side)
 - **Project-level `meta_source`:** worker falls back to Sheet attached as `entityType=project` when page has no meta attach
 - **`POST /api/drive/generate-templates`:** upsert `meta/pages-meta` Sheet (all meta) + create **text-only** Docs under `text/` (no meta header in Doc); OAuth Sheets scope upgraded to read/write (`spreadsheets`) — reconnect Google
 - **Auto Drive workspace:** `GET /api/drive/list`, ensure-tree, and generate auto-create project root + `DRIVE_FOLDER_TEMPLATE` if missing/deleted; stale attachments cleared when root is recreated

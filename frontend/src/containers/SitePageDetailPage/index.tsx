@@ -4,7 +4,7 @@ import {
   shiftGscMonth,
   type GscPeriod,
 } from '@seo/shared'
-import { ArrowLeft, ExternalLink, Loader2, RefreshCw, ScanSearch } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FilePenLine, Loader2, RefreshCw, ScanSearch } from 'lucide-react'
 import { Helmet } from 'react-helmet-async'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,7 @@ import type {
   SitePageHreflang,
   SitePageImage,
   SitePageImagesSummary,
+  SitePageLinkedTextDocument,
   SitePageLinksSummary,
   SitePageOutgoingLink,
   SitePageReferenceDTO,
@@ -401,14 +402,22 @@ export function SitePageDetailPage() {
               </a>
             </div>
           </div>
-          <PermissionGate permission="site-page.audit">
-            <Button onClick={() => void onAudit()} disabled={auditBusy}>
-              {isAuditing || audit.isPending
-                ? <Loader2 className="animate-spin" />
-                : <ScanSearch />}
-              {isAuditing ? t('page.sitePages.auditInProgress') : t('page.sitePages.audit')}
-            </Button>
-          </PermissionGate>
+          <div className="flex flex-wrap gap-2">
+            <PermissionGate permission={['text.check', 'other.admin']}>
+              <Button variant="outline" render={<Link to={`/text-editor?sitePageId=${data.id}`} />}>
+                <FilePenLine />
+                {t('nav.textStudio')}
+              </Button>
+            </PermissionGate>
+            <PermissionGate permission="site-page.audit">
+              <Button onClick={() => void onAudit()} disabled={auditBusy}>
+                {isAuditing || audit.isPending
+                  ? <Loader2 className="animate-spin" />
+                  : <ScanSearch />}
+                {isAuditing ? t('page.sitePages.auditInProgress') : t('page.sitePages.audit')}
+              </Button>
+            </PermissionGate>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
@@ -525,6 +534,8 @@ export function SitePageDetailPage() {
 
         {tab === 'content' && (
           <ContentTab
+            sitePageId={data.id}
+            textDocument={data.textDocument}
             snapshot={latest}
             reference={reference}
             syncBusy={refSyncBusy}
@@ -756,20 +767,72 @@ function MetaTab({
 }
 
 function ContentTab({
+  sitePageId,
+  textDocument,
   snapshot,
   reference,
   syncBusy,
   onSync,
 }: {
+  sitePageId: string
+  textDocument: SitePageLinkedTextDocument | null
   snapshot: SitePageSnapshotDTO | null
   reference: SitePageReferenceDTO | null
   syncBusy: boolean
   onSync: () => void
 }) {
   const { t } = useTranslation()
+  const studioHref = `/text-editor?sitePageId=${sitePageId}`
+  const hasDoc = Boolean(textDocument)
+  const hasDrive = Boolean(textDocument?.driveUrl)
+  const hasReference = Boolean(reference?.referenceTextExcerpt || reference?.referenceTextHash)
+
+  let studioStatusKey = 'page.sitePageDetail.content.noDocument'
+  if (hasDrive && hasReference) studioStatusKey = 'page.sitePageDetail.content.hasReference'
+  else if (hasDrive) studioStatusKey = 'page.sitePageDetail.content.hasDrive'
+  else if (hasDoc) studioStatusKey = 'page.sitePageDetail.content.hasDocument'
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border p-3">
+        <div className="min-w-0 space-y-1">
+          <div className="text-sm font-medium">{t('page.sitePageDetail.content.studioTitle')}</div>
+          <p className="text-xs text-muted-foreground">
+            {t(studioStatusKey)}
+            {textDocument
+              ? ` · ${textDocument.title} · ${t(`page.textStudio.status.${textDocument.status}`)}`
+              : null}
+          </p>
+          {reference?.textSyncedAt && (
+            <p className="text-xs text-muted-foreground">
+              {t('page.sitePageDetail.reference.lastSynced')}
+              {': '}
+              {new Date(reference.textSyncedAt).toLocaleString()}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PermissionGate permission={['text.check', 'other.admin']}>
+            <Button variant="outline" size="sm" render={<Link to={studioHref} />}>
+              <FilePenLine className="h-3.5 w-3.5" />
+              {hasDoc
+                ? t('page.sitePageDetail.content.openStudio')
+                : t('page.sitePageDetail.content.createStudio')}
+            </Button>
+          </PermissionGate>
+          {textDocument?.driveUrl && (
+            <Button
+              variant="ghost"
+              size="sm"
+              render={<a href={textDocument.driveUrl} target="_blank" rel="noreferrer" />}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              {t('page.sitePageDetail.content.openDoc')}
+            </Button>
+          )}
+        </div>
+      </div>
+
       <ReferenceSyncBar
         syncBusy={syncBusy}
         onSync={onSync}
@@ -778,7 +841,7 @@ function ContentTab({
           ? `${t('page.sitePageDetail.reference.textError')}: ${reference.textError}`
           : null}
       />
-      {!snapshot && !reference && (
+      {!snapshot && !reference && !textDocument && (
         <p className="text-sm text-muted-foreground">{t('page.sitePageDetail.reference.noReference')}</p>
       )}
       <p className="text-xs text-muted-foreground">{t('page.sitePageDetail.reference.coverageHint')}</p>

@@ -10,6 +10,7 @@ import { processLinkSerpIndexCheck } from './processors/link-serp-index.processo
 import { processSitePageAudit } from './processors/site-page-audit.processor.js'
 import { processSitePageReferenceSync } from './processors/site-page-reference-sync.processor.js'
 import { processSitemapImport } from './processors/sitemap-import.processor.js'
+import { processTextImportUrl } from './processors/text-import-url.processor.js'
 import { startScheduler } from './scheduler.js'
 import { DirectFetchTransport } from './transport/direct.fetch.js'
 
@@ -22,6 +23,7 @@ const INDEX_CHECK_QUEUE = 'index-checks'
 const SITEMAP_IMPORT_QUEUE = 'sitemap-import'
 const SITE_PAGE_AUDIT_QUEUE = 'site-page-audit'
 const SITE_PAGE_REFERENCE_SYNC_QUEUE = 'site-page-reference-sync'
+const TEXT_IMPORT_URL_QUEUE = 'text-import-url'
 const transport = new DirectFetchTransport()
 
 const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null })
@@ -134,6 +136,23 @@ const sitePageReferenceSyncWorker = new Worker(
   },
 )
 
+const textImportUrlWorker = new Worker(
+  TEXT_IMPORT_URL_QUEUE,
+  async (job) => {
+    const data = job.data as {
+      documentId: string
+      url: string
+      seedBody: boolean
+      sourceId: string
+    }
+    await processTextImportUrl(data, transport)
+  },
+  {
+    connection,
+    concurrency: env.LINK_CHECK_CONCURRENCY,
+  },
+)
+
 linkWorker.on('failed', (job, err) => {
   console.error(`Link check ${job?.id} failed`, err.message)
 })
@@ -170,6 +189,10 @@ sitePageReferenceSyncWorker.on('failed', (job, err) => {
   console.error(`Site page reference sync ${job?.id} failed`, err.message)
 })
 
+textImportUrlWorker.on('failed', (job, err) => {
+  console.error(`Text import URL ${job?.id} failed`, err.message)
+})
+
 const stopScheduler = startScheduler(connection)
 
 console.log(
@@ -187,6 +210,7 @@ async function shutdown() {
   await sitemapImportWorker.close()
   await sitePageAuditWorker.close()
   await sitePageReferenceSyncWorker.close()
+  await textImportUrlWorker.close()
   await connection.quit()
   process.exit(0)
 }

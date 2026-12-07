@@ -3,6 +3,7 @@ import type { OAuth2Client } from 'google-auth-library'
 import { AppError } from '../../../utils/errors.js'
 import { createOAuthClient } from '../oauth.js'
 import { DRIVE_SCOPE } from '../scopes.js'
+import { markdownToDocsOverwriteRequests } from './markdown-to-docs.js'
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
@@ -126,6 +127,7 @@ export function createDriveAdapter(client: OAuth2Client, scopes: string[]) {
   }
 
   const drive = google.drive({ version: 'v3', auth: client })
+  const docs = google.docs({ version: 'v1', auth: client })
 
   return {
     async getFolder(folderId: string): Promise<DriveFileMeta> {
@@ -263,6 +265,252 @@ export function createDriveAdapter(client: OAuth2Client, scopes: string[]) {
       }
     },
 
+    /** Replace entire Google Doc body with plain text (Docs API). */
+    async overwriteGoogleDocPlainText(fileId: string, plainText: string): Promise<void> {
+      try {
+        const current = await docs.documents.get({ documentId: fileId })
+        const endIndex = current.data.body?.content?.at(-1)?.endIndex ?? 1
+        const requests: Array<Record<string, unknown>> = []
+        if (endIndex > 2) {
+          requests.push({
+            deleteContentRange: {
+              range: { startIndex: 1, endIndex: endIndex - 1 },
+            },
+          })
+        }
+        if (plainText.length > 0) {
+          requests.push({
+            insertText: {
+              location: { index: 1 },
+              text: plainText,
+            },
+          })
+        }
+        if (requests.length === 0) return
+        await docs.documents.batchUpdate({
+          documentId: fileId,
+          requestBody: { requests },
+        })
+      }
+      catch (err) {
+        if (err instanceof AppError) throw err
+        throw new AppError(driveErrorMessage(err), 400)
+      }
+    },
+
+    /**
+     * Sync BRIEF + TEXT as real Google Docs tabs («TEXT» first, then «BRIEF»).
+     */
+    async syncGoogleDocTzTextTabs(
+      fileId: string,
+      content: { tz: string; text: string },
+    ): Promise<void> {
+      const BRIEF_TITLE = 'BRIEF'
+      const TEXT_TITLE = 'TEXT'
+      const briefMarkdown = content.tz.replace(/\r\n/g, '\n')
+      const textMarkdown = content.text.replace(/\r\n/g, '\n')
+
+      type RawTab = {
+        tabProperties?: { tabId?: string | null; title?: string | null; index?: number | null }
+        documentTab?: { body?: { content?: Array<{ endIndex?: number | null }> } }
+        childTabs?: RawTab[]
+      }
+
+      type DocTab = { tabId: string; title: string; endIndex: number }
+
+      const flattenTabs = (tabs: RawTab[]): DocTab[] => {
+        const flat: DocTab[] = []
+        const walk = (list: RawTab[]) => {
+          for (const tab of list) {
+            const tabId = tab.tabProperties?.tabId
+            if (!tabId) continue
+            flat.push({
+              tabId,
+              title: (tab.tabProperties?.title ?? '').trim(),
+              endIndex: tab.documentTab?.body?.content?.at(-1)?.endIndex ?? 1,
+            })
+            if (tab.childTabs?.length) walk(tab.childTabs)
+          }
+        }
+        walk(tabs)
+        return flat
+      }
+
+      const isBriefTitle = (title: string) =>
+        title === BRIEF_TITLE || title === 'ТЗ' || /^(tz|brief)$/i.test(title)
+
+      const findTextTab = (list: DocTab[]) =>
+        list.find(t => t.title === TEXT_TITLE)
+        ?? list.find(t => /^text$/i.test(t.title))
+
+      const findBriefTab = (list: DocTab[], textId?: string) =>
+        list.find(t => t.title === BRIEF_TITLE && t.tabId !== textId)
+        ?? list.find(t => isBriefTitle(t.title) && t.tabId !== textId)
+
+      const readTabs = async (): Promise<DocTab[]> => {
+        const current = await docs.documents.get({
+          documentId: fileId,
+          includeTabsContent: true,
+        })
+        return flattenTabs(((current.data as { tabs?: RawTab[] }).tabs) ?? [])
+      }
+
+      try {
+        let tabs = await readTabs()
+
+        // Documents created via Drive media may not expose tabs until we touch the tabs API.
+        if (tabs.length === 0) {
+          // Create «BRIEF» as 2nd tab so the default first tab can become «TEXT».
+          await docs.documents.batchUpdate({
+            documentId: fileId,
+            requestBody: {
+              requests: [
+                {
+                  addDocumentTab: {
+                    tabProperties: { title: BRIEF_TITLE, index: 1 },
+                  },
+                },
+              ],
+            },
+          })
+          tabs = await readTabs()
+          if (tabs.length === 0) {
+            throw new AppError(
+              'Google Doc tabs API returned no tabs — recreate the Drive doc and retry',
+              400,
+            )
+          }
+        }
+
+        let textTab = findTextTab(tabs)
+        let briefTab = findBriefTab(tabs, textTab?.tabId)
+
+        // Default first tab → TEXT when titles are still untitled / ambiguous.
+        if (!textTab && !briefTab) {
+          textTab = tabs[0]!
+        }
+        else if (!textTab) {
+          textTab = tabs.find(t => t.tabId !== briefTab!.tabId) ?? undefined
+        }
+        else if (!briefTab) {
+          briefTab = tabs.find(t => t.tabId !== textTab!.tabId)
+        }
+
+        const setup: Array<Record<string, unknown>> = []
+
+        if (textTab && (textTab.title !== TEXT_TITLE)) {
+          setup.push({
+            updateDocumentTabProperties: {
+              tabProperties: { tabId: textTab.tabId, title: TEXT_TITLE, index: 0 },
+              fields: 'title,index',
+            },
+          })
+        }
+        else if (textTab) {
+          setup.push({
+            updateDocumentTabProperties: {
+              tabProperties: { tabId: textTab.tabId, index: 0 },
+              fields: 'index',
+            },
+          })
+        }
+        else {
+          setup.push({
+            addDocumentTab: {
+              tabProperties: { title: TEXT_TITLE, index: 0 },
+            },
+          })
+        }
+
+        if (briefTab && briefTab.title !== BRIEF_TITLE) {
+          setup.push({
+            updateDocumentTabProperties: {
+              tabProperties: { tabId: briefTab.tabId, title: BRIEF_TITLE, index: 1 },
+              fields: 'title,index',
+            },
+          })
+        }
+        else if (briefTab) {
+          setup.push({
+            updateDocumentTabProperties: {
+              tabProperties: { tabId: briefTab.tabId, index: 1 },
+              fields: 'index',
+            },
+          })
+        }
+        else {
+          setup.push({
+            addDocumentTab: {
+              tabProperties: { title: BRIEF_TITLE, index: 1 },
+            },
+          })
+        }
+
+        if (setup.length > 0) {
+          const setupRes = await docs.documents.batchUpdate({
+            documentId: fileId,
+            requestBody: { requests: setup },
+          })
+
+          const replies = (setupRes.data.replies ?? []) as Array<{
+            addDocumentTab?: { tabProperties?: { tabId?: string | null; title?: string | null } }
+          }>
+          const addedByTitle = new Map<string, string>()
+          for (const reply of replies) {
+            const tabId = reply.addDocumentTab?.tabProperties?.tabId
+            const title = reply.addDocumentTab?.tabProperties?.title?.trim()
+            if (tabId && title) addedByTitle.set(title, tabId)
+          }
+
+          tabs = await readTabs()
+          textTab = (addedByTitle.get(TEXT_TITLE)
+            ? tabs.find(t => t.tabId === addedByTitle.get(TEXT_TITLE))
+            : undefined)
+            ?? findTextTab(tabs)
+            ?? tabs[0]
+          briefTab = (addedByTitle.get(BRIEF_TITLE)
+            ? tabs.find(t => t.tabId === addedByTitle.get(BRIEF_TITLE))
+            : undefined)
+            ?? findBriefTab(tabs, textTab?.tabId)
+            ?? tabs.find(t => t.tabId !== textTab?.tabId)
+        }
+
+        if (!textTab || !briefTab || textTab.tabId === briefTab.tabId) {
+          throw new AppError('Failed to create Google Doc tabs «TEXT» / «BRIEF»', 500)
+        }
+
+        tabs = await readTabs()
+        textTab = tabs.find(t => t.tabId === textTab!.tabId) ?? textTab
+        briefTab = tabs.find(t => t.tabId === briefTab!.tabId) ?? briefTab
+
+        // Write TEXT first (primary body), then brief.
+        await docs.documents.batchUpdate({
+          documentId: fileId,
+          requestBody: {
+            requests: markdownToDocsOverwriteRequests({
+              markdown: textMarkdown,
+              tabId: textTab.tabId,
+              endIndex: textTab.endIndex,
+            }),
+          },
+        })
+        await docs.documents.batchUpdate({
+          documentId: fileId,
+          requestBody: {
+            requests: markdownToDocsOverwriteRequests({
+              markdown: briefMarkdown,
+              tabId: briefTab.tabId,
+              endIndex: briefTab.endIndex,
+            }),
+          },
+        })
+      }
+      catch (err) {
+        if (err instanceof AppError) throw err
+        throw new AppError(driveErrorMessage(err), 400)
+      }
+    },
+
     /** Create an empty Google Spreadsheet in a parent folder. */
     async createSpreadsheet(name: string, parentId?: string): Promise<DriveFileMeta> {
       try {
@@ -276,6 +524,23 @@ export function createDriveAdapter(client: OAuth2Client, scopes: string[]) {
           supportsAllDrives: true,
         })
         return mapFileMeta(res.data, 'Failed to create Spreadsheet')
+      }
+      catch (err) {
+        if (err instanceof AppError) throw err
+        throw new AppError(driveErrorMessage(err), 400)
+      }
+    },
+
+    /** Rename a Drive file (updates the visible Docs title). */
+    async renameFile(fileId: string, name: string): Promise<DriveFileMeta> {
+      try {
+        const res = await drive.files.update({
+          fileId,
+          requestBody: { name },
+          fields: 'id,name,mimeType,webViewLink,modifiedTime',
+          supportsAllDrives: true,
+        })
+        return mapFileMeta(res.data, 'Failed to rename Drive file')
       }
       catch (err) {
         if (err instanceof AppError) throw err

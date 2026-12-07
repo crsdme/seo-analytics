@@ -530,6 +530,10 @@ export const sitePages = pgTable('site_pages', {
   source: sitePageSourceEnum('source').notNull().default('manual'),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   lastAuditedAt: timestamp('last_audited_at', { withTimezone: true }),
+  /** Text Editor brief (Stage 25). */
+  textBrief: jsonb('text_brief').$type<Record<string, unknown>>(),
+  textDraft: text('text_draft'),
+  textDraftUpdatedAt: timestamp('text_draft_updated_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
@@ -726,3 +730,73 @@ export type DriveAttachmentRow = typeof driveAttachments.$inferSelect
 export type DriveAttachmentInsert = typeof driveAttachments.$inferInsert
 export type SitePageReferenceRow = typeof sitePageReferences.$inferSelect
 export type SitePageReferenceInsert = typeof sitePageReferences.$inferInsert
+
+export const textDocumentStatusEnum = pgEnum('text_document_status', [
+  'draft',
+  'tz_ready',
+  'in_progress',
+  'review',
+  'done',
+])
+
+export type TextDocumentSourceRow = {
+  id: string
+  kind: 'url' | 'paste'
+  label: string
+  url?: string | null
+  text: string
+  createdAt?: string
+}
+
+export type TextEditorPrefsRow = {
+  width: 'narrow' | 'comfortable' | 'wide'
+  fontSize: number
+  lineHeight: number
+}
+
+export const textDocuments = pgTable('text_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  sitePageId: uuid('site_page_id').references(() => sitePages.id, { onDelete: 'set null' }),
+  title: text('title').notNull().default('Untitled'),
+  status: textDocumentStatusEnum('status').notNull().default('draft'),
+  brief: jsonb('brief').$type<Record<string, unknown>>().notNull().default({}),
+  tzMarkdown: text('tz_markdown').notNull().default(''),
+  bodyMarkdown: text('body_markdown').notNull().default(''),
+  metaTitle: text('meta_title').notNull().default(''),
+  metaDescription: text('meta_description').notNull().default(''),
+  slug: text('slug').notNull().default(''),
+  editorPrefs: jsonb('editor_prefs').$type<TextEditorPrefsRow>().notNull().default({
+    width: 'comfortable',
+    fontSize: 17,
+    lineHeight: 1.8,
+  }),
+  sources: jsonb('sources').$type<TextDocumentSourceRow[]>().notNull().default([]),
+  driveFileId: text('drive_file_id'),
+  driveUrl: text('drive_url'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const textDocumentRevisions = pgTable('text_document_revisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  documentId: uuid('document_id')
+    .notNull()
+    .references(() => textDocuments.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  status: textDocumentStatusEnum('status').notNull(),
+  tzMarkdown: text('tz_markdown').notNull().default(''),
+  bodyMarkdown: text('body_markdown').notNull().default(''),
+  metaTitle: text('meta_title').notNull().default(''),
+  metaDescription: text('meta_description').notNull().default(''),
+  slug: text('slug').notNull().default(''),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export type TextDocumentRow = typeof textDocuments.$inferSelect
+export type TextDocumentInsert = typeof textDocuments.$inferInsert
+export type TextDocumentRevisionRow = typeof textDocumentRevisions.$inferSelect
+export type TextDocumentRevisionInsert = typeof textDocumentRevisions.$inferInsert

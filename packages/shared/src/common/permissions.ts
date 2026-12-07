@@ -45,6 +45,8 @@ export const PERMISSIONS = [
   'integration.google',
   'notification.get',
   'notification.edit',
+  'text.check',
+  'text.edit',
 ] as const
 
 
@@ -67,6 +69,7 @@ export const PERMISSION_GROUP_ORDER = [
   'audit-log',
   'integration',
   'notification',
+  'text',
 ] as const
 
 export type PermissionGroupId = (typeof PERMISSION_GROUP_ORDER)[number]

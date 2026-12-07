@@ -43,6 +43,7 @@ import * as keywordRepo from '../repositories/keyword.repository.js'
 import * as linkRepo from '../repositories/link.repository.js'
 import * as groupRepo from '../repositories/page-group.repository.js'
 import * as sitePageRepo from '../repositories/site-page.repository.js'
+import * as textDocRepo from '../repositories/text-document.repository.js'
 import { toIso } from '../utils/dates.js'
 import { AppError, NotFoundError } from '../utils/errors.js'
 import { toListAccess } from '../utils/repo-access.js'
@@ -103,10 +104,11 @@ export async function getSitePages(userId: string, payload: GetSitePagesPayload)
 
 export async function getSitePage(userId: string, payload: GetSitePagePayload) {
   const page = await assertPageOwner(payload.id, userId)
-  const [keywords, latestSnapshot, reference] = await Promise.all([
+  const [keywords, latestSnapshot, reference, textDocument] = await Promise.all([
     sitePageRepo.listKeywords(page.id),
     sitePageRepo.findLatestSnapshot(page.id),
     sitePageRepo.findReference(page.id),
+    textDocRepo.findBySitePageId(page.id),
   ])
   return successResponse(
     mapSitePageDetailToDTO({
@@ -114,6 +116,7 @@ export async function getSitePage(userId: string, payload: GetSitePagePayload) {
       keywords,
       latestSnapshot: latestSnapshot ?? null,
       reference: reference ?? null,
+      textDocument: textDocument ?? null,
     }),
   )
 }

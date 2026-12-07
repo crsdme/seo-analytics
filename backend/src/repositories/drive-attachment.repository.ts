@@ -69,6 +69,18 @@ export async function create(data: DriveAttachmentInsert): Promise<DriveAttachme
   return rows[0]!
 }
 
+export async function update(
+  id: string,
+  patch: Partial<Pick<DriveAttachmentRow, 'driveFileId' | 'mimeType' | 'name' | 'url' | 'role'>>,
+): Promise<DriveAttachmentRow | undefined> {
+  const rows = await db
+    .update(driveAttachments)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(driveAttachments.id, id))
+    .returning()
+  return rows[0]
+}
+
 export async function removeMany(ids: string[]): Promise<DriveAttachmentRow[]> {
   return db.delete(driveAttachments).where(inArray(driveAttachments.id, ids)).returning()
 }

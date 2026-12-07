@@ -488,5 +488,33 @@ export const sitePageReferences = pgTable('site_page_references', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+export const textDocumentStatusEnum = pgEnum('text_document_status', [
+  'draft',
+  'tz_ready',
+  'in_progress',
+  'review',
+  'done',
+])
+
+export const textDocuments = pgTable('text_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull(),
+  sitePageId: uuid('site_page_id'),
+  title: text('title').notNull().default('Untitled'),
+  status: textDocumentStatusEnum('status').notNull().default('draft'),
+  brief: jsonb('brief').$type<Record<string, unknown>>().notNull().default({}),
+  tzMarkdown: text('tz_markdown').notNull().default(''),
+  bodyMarkdown: text('body_markdown').notNull().default(''),
+  metaTitle: text('meta_title').notNull().default(''),
+  metaDescription: text('meta_description').notNull().default(''),
+  slug: text('slug').notNull().default(''),
+  editorPrefs: jsonb('editor_prefs').notNull().default({}),
+  sources: jsonb('sources').$type<Array<Record<string, unknown>>>().notNull().default([]),
+  driveFileId: text('drive_file_id'),
+  driveUrl: text('drive_url'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL })
 export const db = drizzle(pool)

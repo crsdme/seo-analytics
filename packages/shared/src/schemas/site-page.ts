@@ -7,6 +7,7 @@ import {
 } from './gsc.js'
 import { gaOverviewSummarySchema } from './analytics.js'
 import { linkDTOSchema } from './link.js'
+import { textDocumentStatusSchema } from './text-studio.js'
 
 export const sitePageSourceSchema = z.enum(['sitemap', 'manual'])
 export type SitePageSource = z.infer<typeof sitePageSourceSchema>
@@ -179,17 +180,29 @@ export const sitePageReferenceDTOSchema = z.object({
   textMatch: z.boolean().nullable(),
   /** 0–100 coverage of expected vs live; null when either side missing. */
   textCoveragePct: z.number().min(0).max(100).nullable(),
-  /** Secondary: SHA-256 equality (meaningful when project.contentSelector scopes live text). */
+  /** Secondary: SHA-256 equality (meaningful when content selector scopes live text). */
   textHashMatch: z.boolean().nullable(),
 })
 
 export type SitePageReferenceDTO = z.infer<typeof sitePageReferenceDTOSchema>
+
+/** Linked Text Editor document for Content ↔ Text Editor workflow. */
+export const sitePageLinkedTextDocumentSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  status: textDocumentStatusSchema,
+  driveUrl: z.string().nullable(),
+  driveFileId: z.string().nullable(),
+  updatedAt: z.string().datetime(),
+})
+export type SitePageLinkedTextDocument = z.infer<typeof sitePageLinkedTextDocumentSchema>
 
 export const sitePageDetailDTOSchema = sitePageDTOSchema.extend({
   keywords: z.array(sitePageKeywordDTOSchema),
   latestSnapshot: sitePageSnapshotDTOSchema.nullable(),
   keywordChecks: z.array(sitePageKeywordCheckSchema),
   reference: sitePageReferenceDTOSchema.nullable(),
+  textDocument: sitePageLinkedTextDocumentSchema.nullable(),
 })
 
 export type SitePageDetailDTO = z.infer<typeof sitePageDetailDTOSchema>

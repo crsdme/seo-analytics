@@ -16,7 +16,12 @@ const UI_LANGUAGES = [
 
 const STORAGE_KEY = 'seo.app.language'
 
-export function LanguageButton() {
+type LanguageButtonProps = {
+  size?: 'icon' | 'icon-sm'
+  variant?: 'outline' | 'ghost'
+}
+
+export function LanguageButton({ size = 'icon', variant = 'outline' }: LanguageButtonProps = {}) {
   const { i18n, t } = useTranslation()
 
   const selectLanguage = (language: string) => {
@@ -28,12 +33,12 @@ export function LanguageButton() {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="outline" size="icon" className="rounded-md" aria-label={t('nav.language')}>
-            <Languages className="h-4 w-4" />
+          <Button variant={variant} size={size} className="rounded" aria-label={t('nav.language')}>
+            <Languages className={size === 'icon-sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
           </Button>
         }
       />
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="z-[200]">
         {UI_LANGUAGES.map(lang => (
           <DropdownMenuItem
             key={lang.code}

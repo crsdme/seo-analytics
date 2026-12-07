@@ -174,7 +174,8 @@ Still deferred until their stages: proxy pool UI, billing, Socket.IO (realtime b
 - **18 — Drive folder bind/browse** (+ starter tree: audit, techtasks, text, links, …) *(done)*
 - **19 — Attach Drive files to entities** *(done)*
 - **20 — Doc/Sheet reference vs site snapshot compare** *(done)* — `site_page_references` + job `site-page-reference-sync`; Meta/Content tabs show expected vs live
-- **20.1 — Coverage compare + template generate** *(done)* — text coverage %; `contentSelector`; `POST /api/drive/generate-templates` (meta Sheet + text Docs)
+- **20.1 — Coverage compare + template generate** *(done)* — text coverage %; `contentSelector` (default `.seo-app-content`, editable; comma list joins all matches; none → `body`); `POST /api/drive/generate-templates` (meta Sheet + text Docs)
+- **Text Editor ↔ page Content** — Page Content tab → `/text-editor?sitePageId=` → Save → Push Drive (tabs **TEXT** then **BRIEF**) → auto `site-page-reference-sync`; etalon text is **TEXT** tab only; Content shows expected vs live + coverage
 - **21 — Domain Sheet publish (Links)** *(done)* — `POST /api/sheets/publish-domain` `{domain:'links'}` → Drive `links/purchased-links` + `links_sheet` attach
 - **21b — Keywords Sheet publish** *(done)* — `{domain:'keywords'}` → Drive `semantics/semantics` + `keywords_sheet` attach
 - **21c — Texts Sheet publish** *(done)* — `{domain:'texts'}` → Drive `text/texts` + `texts_sheet` attach (`id,url,path,tzDocUrl,textDocUrl`)
@@ -182,3 +183,4 @@ Still deferred until their stages: proxy pool UI, billing, Socket.IO (realtime b
 
 **SoT rule:** App DB operates; Drive stores files; domain Sheets are publish surfaces; Master Sheet is a human index of links.
 Reference sync reads Drive Docs/Sheets attached as `meta_source` / `text_source` and compares to the latest SitePageSnapshot — it does not write back to the site.
+For Google Docs used as `text_source` (Text Editor push), only the **TEXT** tab is hashed/excerpted; the **BRIEF** tab is ignored for page compare.

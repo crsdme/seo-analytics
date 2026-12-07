@@ -1,6 +1,7 @@
 import {
   ChartColumn,
   ChartNoAxesCombined,
+  FilePenLine,
   FileText,
   FolderKanban,
   FolderOpen,
@@ -20,6 +21,7 @@ import {
 export const SIDEMENU_ICONS = {
   FolderKanban,
   FileText,
+  FilePenLine,
   KeyRound,
   FolderOpen,
   Link2,

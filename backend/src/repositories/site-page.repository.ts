@@ -215,6 +215,9 @@ export async function findById(id: string): Promise<SitePageListRow | undefined>
       source: sitePages.source,
       archivedAt: sitePages.archivedAt,
       lastAuditedAt: sitePages.lastAuditedAt,
+      textBrief: sitePages.textBrief,
+      textDraft: sitePages.textDraft,
+      textDraftUpdatedAt: sitePages.textDraftUpdatedAt,
       createdAt: sitePages.createdAt,
       updatedAt: sitePages.updatedAt,
       projectName: projects.name,
@@ -280,7 +283,17 @@ export async function upsertMany(
 
 export async function update(
   id: string,
-  data: Partial<Pick<SitePageRow, 'url' | 'path' | 'archivedAt' | 'lastAuditedAt' | 'updatedAt'>>,
+  data: Partial<Pick<
+    SitePageRow,
+    | 'url'
+    | 'path'
+    | 'archivedAt'
+    | 'lastAuditedAt'
+    | 'textBrief'
+    | 'textDraft'
+    | 'textDraftUpdatedAt'
+    | 'updatedAt'
+  >>,
 ): Promise<SitePageRow | undefined> {
   const rows = await db.update(sitePages).set(data).where(eq(sitePages.id, id)).returning()
   return rows[0]

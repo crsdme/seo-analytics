@@ -686,6 +686,15 @@ export async function ensureSchema() {
   await db.execute(sql`
     ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS archived_at timestamptz
   `)
+  await db.execute(sql`
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS text_brief jsonb
+  `)
+  await db.execute(sql`
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS text_draft text
+  `)
+  await db.execute(sql`
+    ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS text_draft_updated_at timestamptz
+  `)
 
   // Rename legacy site_page_segment_links → page_group_links
   await db.execute(sql`
@@ -1198,5 +1207,68 @@ export async function ensureSchema() {
       END IF;
     EXCEPTION WHEN others THEN NULL;
     END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE text_document_status AS ENUM (
+        'draft', 'tz_ready', 'in_progress', 'review', 'done'
+      );
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS text_documents (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      site_page_id uuid REFERENCES site_pages(id) ON DELETE SET NULL,
+      title text NOT NULL DEFAULT 'Untitled',
+      status text_document_status NOT NULL DEFAULT 'draft',
+      brief jsonb NOT NULL DEFAULT '{}'::jsonb,
+      tz_markdown text NOT NULL DEFAULT '',
+      body_markdown text NOT NULL DEFAULT '',
+      meta_title text NOT NULL DEFAULT '',
+      meta_description text NOT NULL DEFAULT '',
+      slug text NOT NULL DEFAULT '',
+      editor_prefs jsonb NOT NULL DEFAULT '{"width":"comfortable","fontSize":17,"lineHeight":1.8}'::jsonb,
+      sources jsonb NOT NULL DEFAULT '[]'::jsonb,
+      drive_file_id text,
+      drive_url text,
+      created_at timestamptz DEFAULT now() NOT NULL,
+      updated_at timestamptz DEFAULT now() NOT NULL
+    )
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS text_documents_project_idx
+      ON text_documents (project_id, updated_at DESC)
+  `)
+
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS text_documents_site_page_unique
+      ON text_documents (site_page_id)
+      WHERE site_page_id IS NOT NULL
+  `)
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS text_document_revisions (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      document_id uuid NOT NULL REFERENCES text_documents(id) ON DELETE CASCADE,
+      title text NOT NULL,
+      status text_document_status NOT NULL,
+      tz_markdown text NOT NULL DEFAULT '',
+      body_markdown text NOT NULL DEFAULT '',
+      meta_title text NOT NULL DEFAULT '',
+      meta_description text NOT NULL DEFAULT '',
+      slug text NOT NULL DEFAULT '',
+      created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+      created_at timestamptz DEFAULT now() NOT NULL
+    )
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS text_document_revisions_doc_idx
+      ON text_document_revisions (document_id, created_at DESC)
   `)
 }

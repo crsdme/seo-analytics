@@ -4,7 +4,7 @@ export type NavMenuItem = {
   url?: string
   /** Open in a new tab (Google Sheet / Drive), not an in-app route. */
   external?: boolean
-  icon: 'FolderKanban' | 'Link2' | 'Wrench' | 'ChartNoAxesCombined' | 'ChartColumn' | 'Settings' | 'Tags' | 'Users' | 'Shield' | 'Languages' | 'ScrollText' | 'Plug' | 'FileText' | 'KeyRound' | 'FolderOpen' | 'Sheet'
+  icon: 'FolderKanban' | 'Link2' | 'Wrench' | 'ChartNoAxesCombined' | 'ChartColumn' | 'Settings' | 'Tags' | 'Users' | 'Shield' | 'Languages' | 'ScrollText' | 'Plug' | 'FileText' | 'FilePenLine' | 'KeyRound' | 'FolderOpen' | 'Sheet'
   items?: Array<{ id: string; titleKey: string; url: string; external?: boolean }>
 }
 
@@ -31,6 +31,12 @@ export const NAV_SECTIONS: NavSection[] = [
         titleKey: 'nav.sitePages',
         url: '/site-pages',
         icon: 'FileText',
+      },
+      {
+        id: 'text-editor',
+        titleKey: 'nav.textStudio',
+        url: '/text-editor',
+        icon: 'FilePenLine',
       },
       {
         id: 'keywords',
