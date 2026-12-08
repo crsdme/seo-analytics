@@ -25,6 +25,16 @@ import { recordAudit } from './audit-log.service.js'
 import { ensureProjectDriveWorkspace } from './drive.service.js'
 import { buildProgressItem } from './goal.service.js'
 import { assertProjectAccess } from './project-access.service.js'
+import { refreshMaster } from './sheets.service.js'
+
+async function softRefreshMasterIndex(userId: string, projectId: string) {
+  try {
+    await refreshMaster(userId, { projectId })
+  }
+  catch {
+    // Index update is best-effort after Drive publish
+  }
+}
 
 function utcDayKey(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -366,6 +376,7 @@ export async function refreshReport(userId: string, payload: RefreshReportPayloa
     after: row,
     createdBy: userId,
   })
+  if (row.driveUrl) await softRefreshMasterIndex(userId, row.projectId)
   return successResponse(mapReportToDTO(row))
 }
 
@@ -391,6 +402,7 @@ export async function publishReport(userId: string, payload: PublishReportPayloa
     after: published,
     createdBy: userId,
   })
+  if (published.driveUrl) await softRefreshMasterIndex(userId, published.projectId)
   return successResponse(mapReportToDTO(published))
 }
 

@@ -2,9 +2,9 @@
 
 Each stage is owned by one agent. Do not expand into another stage’s files unless listed under **Allowed touch**. Fill **Contracts** before coding consumers.
 
-**Completed (do not reopen as stage work):** 0 Docs → 1 Scaffold → 2 Shared → 3 Backend core → 4 Domain API → 5 Worker → 6 Frontend MVP → 7 Compose/smoke → 8 Link enrichment → 9 CSV import/export → 10 Google hub + Sheets → 11 Mini GSC → 12 Index Check → 13 Links donor SERP → 14 Site pages → 15 Semantic core → 16 GA4 → 17 Page cockpit → 18 Drive folder bind/browse → 19 Drive attachments → 20 Content reference sync → 21 Domain Sheet publish (Links) → 21b Keywords → 21c Texts → 22 Master index Sheet → **23 Project access + Users/Roles UX** → **24 In-app notifications** → **25 Links health summary** → **26 Goals + Overview** → **27 Period Report**. Living source of truth for shipped behavior: `docs/ARCHITECTURE.md`.
+**Completed (do not reopen as stage work):** 0 Docs → 1 Scaffold → 2 Shared → 3 Backend core → 4 Domain API → 5 Worker → 6 Frontend MVP → 7 Compose/smoke → 8 Link enrichment → 9 CSV import/export → 10 Google hub + Sheets → 11 Mini GSC → 12 Index Check → 13 Links donor SERP → 14 Site pages → 15 Semantic core → 16 GA4 → 17 Page cockpit → 18 Drive folder bind/browse → 19 Drive attachments → 20 Content reference sync → 21 Domain Sheet publish (Links) → 21b Keywords → 21c Texts → 22 Master index Sheet → **23 Project access + Users/Roles UX** → **24 In-app notifications** → **25 Links health summary** → **26 Goals + Overview** → **27 / 27.1 Period Report + Drive/Master**. Living source of truth for shipped behavior: `docs/ARCHITECTURE.md`.
 
-**Next:** **27.1** Drive `reports/` Doc export *(deferred)*.
+**Next:** _(open)_
 
 ---
 
@@ -365,8 +365,8 @@ Master Sheet:
 | **Depends on** | Stage 27, Drive bind + Docs adapter |
 | **Files** | `reports.drive_file_id` / `drive_url`; `POST /api/reports/publish`; Overview Open in Drive / Save to Drive |
 | **Contracts** | On finalize→ready: best-effort `createGoogleDoc` under `reports/` (owner + Drive bound). Publish overwrites existing Doc or recreates. Soft-fail if Drive unbound — report still ready |
-| **DoD** | Ready report lands as Doc in Drive `reports/`; detail shows Drive link; retry via Save to Drive |
-| **Out of scope** | Master Sheet row for reports; cron auto-weekly |
+| **DoD** | Ready report lands as Doc in Drive `reports/`; detail shows Drive link; retry via Save to Drive; Master Index `Reports` tab lists Docs |
+| **Out of scope** | Cron auto-weekly |
 
 ---
 

@@ -162,7 +162,7 @@ UUID strings (`gen_random_uuid()` / app-side `crypto.randomUUID()`).
 | **GA4 metrics** *(Stage 16)* | On-site Analytics for bound property | `ga_property_daily`, `ga_page_metrics`, `/analytics` |
 | **Drive / Sheets** *(18–22)* | Folder bind *(18)*; attachments *(19)*; reference sync + templates *(20/20.1)*; domain Sheet publish *(21/21b/21c)*; Master index *(22)* | `driveFolderId`, `contentSelector`, `masterSheetId`, `drive_attachments`, `site_page_references`, `links_sheet` / `keywords_sheet` / `texts_sheet` |
 | **Goal** *(Stage 26)* | Checkpoints + monthly ops targets; page targets in Cockpit; not a task list | `goals`, `/overview`, Cockpit strip |
-| **Report** *(Stage 27 / 27.1)* | Frozen period snapshot after GSC/GA sync; Doc published to Drive `reports/` | `reports`, Overview list/detail + Drive link |
+| **Report** *(Stage 27 / 27.1)* | Frozen period snapshot after GSC/GA sync; Doc in Drive `reports/`; Master Index `Reports` tab | `reports`, Overview + Drive link + Master index |
 
 Do not collapse SitePage into Link or into GSC page rows — join by normalized URL when a cross-view is needed. Drive/Sheets are not a second database.
 
@@ -194,7 +194,7 @@ Still deferred until their stages: proxy pool UI, billing, Socket.IO (realtime b
 - **24 — In-app notifications** *(done)* — inbox + prefs; link/page events
 - **25 — Links health summary** *(done)* — summary dofollow / SERP / category cards on Links
 - **26 — Goals + Overview** *(done)* — `goals` entity, `/overview`, Cockpit page targets, monthly at-risk alerts
-- **27 / 27.1 — Period Report** *(done)* — sync GSC+GA then freeze snapshot; auto Doc into Drive `reports/` on ready
+- **27 / 27.1 — Period Report** *(done)* — sync GSC+GA then freeze snapshot; Doc in Drive `reports/`; Master Index lists reports
 
 **SoT rule:** App DB operates; Drive stores files; domain Sheets are publish surfaces; Master Sheet is a human index of links.
 Reference sync reads Drive Docs/Sheets attached as `meta_source` / `text_source` and compares to the latest SitePageSnapshot — it does not write back to the site.

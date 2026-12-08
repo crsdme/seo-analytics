@@ -34,6 +34,7 @@ import * as keywordRepo from '../repositories/keyword.repository.js'
 import * as languageRepo from '../repositories/language.repository.js'
 import * as linkRepo from '../repositories/link.repository.js'
 import * as projectRepo from '../repositories/project.repository.js'
+import * as reportRepo from '../repositories/report.repository.js'
 import * as sitePageRepo from '../repositories/site-page.repository.js'
 import { toIsoRequired } from '../utils/dates.js'
 import { AppError, NotFoundError } from '../utils/errors.js'
@@ -46,6 +47,7 @@ const LINKS_PUBLISH_LIMIT = 5000
 const KEYWORDS_PUBLISH_LIMIT = 20000
 const TEXTS_PUBLISH_LIMIT = 20000
 const MASTER_DOC_ROWS_CAP = 50
+const MASTER_REPORT_ROWS_CAP = 50
 
 type SheetRef = {
   id: string
@@ -750,6 +752,30 @@ export async function refreshMaster(userId: string, payload: RefreshMasterSheetP
     url: metaSheet?.url ?? null,
   }, metaSheet ? toIsoRequired(metaSheet.updatedAt) : '')
 
+  const { rows: projectReports } = await reportRepo.listReports({
+    projectId: project.id,
+    page: 1,
+    limit: MASTER_REPORT_ROWS_CAP,
+  })
+  for (const report of projectReports) {
+    const label = report.title?.trim()
+      || `Report ${report.periodStart} – ${report.periodEnd}`
+    pushRow({
+      section: 'reports',
+      label,
+      status: statusForUrl(report.driveUrl),
+      url: report.driveUrl ?? null,
+    }, report.readyAt ? toIsoRequired(report.readyAt) : toIsoRequired(report.updatedAt))
+  }
+  if (projectReports.length === 0) {
+    pushRow({
+      section: 'reports',
+      label: 'reports/',
+      status: 'not_published',
+      url: null,
+    })
+  }
+
   const textDocs = attachments.filter(
     a =>
       a.role === 'text_source'
@@ -798,7 +824,7 @@ export async function refreshMaster(userId: string, payload: RefreshMasterSheetP
       status: 'not_published',
       url: null,
     }
-    const items = tab.key === 'docs'
+    const items = tab.key === 'docs' || tab.key === 'reports'
       ? String(rows.length)
       : (summary.label || tab.title)
 

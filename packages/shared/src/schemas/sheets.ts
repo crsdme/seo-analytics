@@ -82,9 +82,10 @@ export const parsePublishDomainSheet = (input: unknown) => publishDomainSheetBod
 /**
  * Master index Sheet (Stage 22): map of hyperlinks to domain Sheets / key Docs.
  * Not a second database — labels + links + status only.
+ * v5: Index adds Reports section (links to Drive Docs under reports/).
  * v4: Index `sheet` = in-workbook `#gid=` HYPERLINK; section tabs `link` = labeled textFormat hyperlink.
  */
-export const MASTER_SHEET_MAPPING_VERSION = 4 as const
+export const MASTER_SHEET_MAPPING_VERSION = 5 as const
 export const MASTER_SHEET_NAME = 'master' as const
 
 /** Overview tab — external URLs to domain Sheets / Drive resources. */
@@ -114,6 +115,7 @@ export const MASTER_SHEET_TABS = [
   { key: 'links', title: 'Links' },
   { key: 'semantics', title: 'Semantics' },
   { key: 'texts', title: 'Texts' },
+  { key: 'reports', title: 'Reports' },
   { key: 'meta', title: 'Meta' },
   { key: 'docs', title: 'Docs' },
 ] as const
