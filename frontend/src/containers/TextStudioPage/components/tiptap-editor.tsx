@@ -113,6 +113,59 @@ function htmlToMd(html: string): string {
   return turndown.turndown(html || '')
 }
 
+const VOID_HTML_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+  'link', 'meta', 'param', 'source', 'track', 'wbr',
+])
+
+/** TipTap/marked emit compact HTML — indent for the HTML source pane / export. */
+export function formatHtml(html: string, indent = '  '): string {
+  if (!html.trim()) return ''
+  if (typeof DOMParser === 'undefined') return html
+  try {
+    const doc = new DOMParser().parseFromString(`<div id="__fmt">${html}</div>`, 'text/html')
+    const root = doc.getElementById('__fmt')
+    if (!root) return html
+
+    const serialize = (node: Node, depth: number): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim()
+        if (!text) return ''
+        return `${indent.repeat(depth)}${text}\n`
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return ''
+
+      const el = node as Element
+      const tag = el.tagName.toLowerCase()
+      const attrs = [...el.attributes]
+        .map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`)
+        .join('')
+      const pad = indent.repeat(depth)
+
+      if (VOID_HTML_TAGS.has(tag)) {
+        return `${pad}<${tag}${attrs}>\n`
+      }
+
+      const children = [...el.childNodes]
+      const hasElementChild = children.some(c => c.nodeType === Node.ELEMENT_NODE)
+      if (!hasElementChild) {
+        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+        return `${pad}<${tag}${attrs}>${text}</${tag}>\n`
+      }
+
+      let out = `${pad}<${tag}${attrs}>\n`
+      for (const child of children) out += serialize(child, depth + 1)
+      out += `${pad}</${tag}>\n`
+      return out
+    }
+
+    return [...root.childNodes].map(n => serialize(n, 0)).join('').trimEnd()
+  }
+  catch {
+    return html
+  }
+}
+
 const widthMap = {
   narrow: '720px',
   comfortable: '960px',
@@ -167,7 +220,7 @@ export function TiptapEditor({ markdown, onChange, prefs, onPrefsChange, placeho
   function switchMode(next: EditorMode) {
     if (!editor) return
     if (mode === 'visual' && next !== 'visual') {
-      setSource(next === 'md' ? htmlToMd(editor.getHTML()) : editor.getHTML())
+      setSource(next === 'md' ? htmlToMd(editor.getHTML()) : formatHtml(editor.getHTML()))
     }
     if (mode !== 'visual' && next === 'visual') {
       const html = mode === 'md' ? mdToHtml(source) : source
@@ -175,7 +228,7 @@ export function TiptapEditor({ markdown, onChange, prefs, onPrefsChange, placeho
       onChange(htmlToMd(editor.getHTML()))
     }
     if (mode !== 'visual' && next !== 'visual' && mode !== next) {
-      if (mode === 'md' && next === 'html') setSource(mdToHtml(source))
+      if (mode === 'md' && next === 'html') setSource(formatHtml(mdToHtml(source)))
       if (mode === 'html' && next === 'md') setSource(htmlToMd(source))
     }
     setMode(next)

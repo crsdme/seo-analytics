@@ -41,7 +41,7 @@ import { Button, Input } from '@/components/ui'
 
 import { EMPTY_BRIEF, buildCopyPayload } from './brief-helpers'
 import { GuidelinesPanel } from './components/guidelines-panel'
-import { TiptapEditor, type ContentPane } from './components/tiptap-editor'
+import { formatHtml, TiptapEditor, type ContentPane } from './components/tiptap-editor'
 
 const STATUSES: TextDocumentStatus[] = ['draft', 'tz_ready', 'in_progress', 'review', 'done']
 
@@ -190,7 +190,8 @@ export function TextStudioEditorPage() {
     let content = bodyMarkdown
     if (kind === 'html') {
       const { marked } = await import('marked')
-      content = marked.parse(bodyMarkdown || '', { async: false }) as string
+      const raw = marked.parse(bodyMarkdown || '', { async: false }) as string
+      content = formatHtml(raw)
     }
     await navigator.clipboard.writeText(content)
     toast.success(t('page.textStudio.exported'))

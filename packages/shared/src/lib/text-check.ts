@@ -508,6 +508,9 @@ function countParagraphs(markdown: string): number {
 
 function languageReport(plain: string, words: string[]): TextCheckReport['language'] {
   const issues: TextCheckReport['language']['issues'] = []
+  if (words.length === 0) {
+    return { score: 0, issues: [{ type: 'empty', message: 'empty' }] }
+  }
   if (/\s{2,}/.test(plain)) {
     issues.push({ type: 'double_space', message: 'double_space' })
   }
@@ -539,6 +542,7 @@ function languageReport(plain: string, words: string[]): TextCheckReport['langua
 }
 
 function readabilityScore(words: string[], plain: string): number {
+  if (words.length === 0) return 0
   const sentences = Math.max(1, plain.split(/[.!?…]+/).filter(s => s.trim().length > 0).length)
   const avg = words.length / sentences
   // Prefer ~12–22 words/sentence
@@ -554,6 +558,9 @@ function originalityReport(
 ): TextCheckReport['originality'] {
   const list = sources ?? []
   const withText = list.filter(s => (s.text ?? '').trim().length > 40)
+  if (words.length === 0) {
+    return { score: 0, overlapPct: 0, comparedSources: withText.length, flagship: [] }
+  }
   if (words.length < 20 || withText.length === 0) {
     return { score: 100, overlapPct: 0, comparedSources: withText.length, flagship: [] }
   }
@@ -686,16 +693,26 @@ function compositeScore(parts: {
   meta: TextCheckReport['meta']
   publish: TextCheckReport['publish']
 }): number {
+  // Empty editor must not look “green” — no free points for missing requirements.
+  if (parts.nausea.wordCount === 0) return 0
+
   let score = 0
   let weight = 0
   const add = (v: number, w: number) => {
     score += v * w
     weight += w
   }
-  add(parts.volume.status === 'ok' || parts.volume.status === 'unset' ? 100 : 40, 1.2)
+  add(
+    parts.volume.zbp === 0
+      ? 0
+      : parts.volume.status === 'ok' || parts.volume.status === 'unset'
+        ? 100
+        : 40,
+    1.2,
+  )
   add(
     parts.keywords.total === 0
-      ? 80
+      ? 50
       : Math.round((100 * parts.keywords.foundCount) / parts.keywords.total),
     1.5,
   )
@@ -749,14 +766,17 @@ export function runTextCheck(payload: TextCheckPayload): TextCheckReport {
     images,
     imageAltsOk,
   })
-  const seoGauge = Math.round(
-    (
-      (keywords.total === 0 ? 80 : (100 * keywords.foundCount) / keywords.total)
-      + (structure.ok ? 100 : 45)
-      + (meta.titleOk ? 100 : 40)
-      + (meta.descriptionOk ? 100 : 40)
-    ) / 4,
-  )
+  const emptyDoc = words.length === 0
+  const seoGauge = emptyDoc
+    ? 0
+    : Math.round(
+      (
+        (keywords.total === 0 ? 50 : (100 * keywords.foundCount) / keywords.total)
+        + (structure.ok ? 100 : 45)
+        + (meta.titleOk ? 100 : 40)
+        + (meta.descriptionOk ? 100 : 40)
+      ) / 4,
+    )
   const score = compositeScore({
     volume,
     keywords,
@@ -840,7 +860,7 @@ export function formatTextBriefForCopy(brief: TextBriefPayload, promptPreamble?:
     '### LSI и тематическая семантика',
     brief.lsi.join('\n') || '—',
     '',
-    '### Целевой объём ЗБП',
+    '### Целевой объём (знаков без пробелов)',
     volumeLine,
     '',
     '### Структура',

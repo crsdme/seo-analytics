@@ -18,16 +18,16 @@ export const textPageTypeSchema = z.enum([
 export type TextPageType = z.infer<typeof textPageTypeSchema>
 
 export const textVolumeTargetSchema = z.object({
-  /** Single target ЗБП; ±5% tolerance applies when min/max omitted. */
+  /** Single target chars-without-spaces; ±5% tolerance applies when min/max omitted. */
   target: z.number().int().positive().optional(),
   min: z.number().int().positive().optional(),
   max: z.number().int().positive().optional(),
 }).superRefine((v, ctx) => {
   if (v.min != null && v.max != null && v.min > v.max) {
-    ctx.addIssue({ code: 'custom', message: 'ЗБП min must be ≤ max', path: ['min'] })
+    ctx.addIssue({ code: 'custom', message: 'Min must be ≤ max (chars without spaces)', path: ['min'] })
   }
   if (v.target == null && v.min == null && v.max == null) {
-    ctx.addIssue({ code: 'custom', message: 'Укажите целевой объём ЗБП', path: ['target'] })
+    ctx.addIssue({ code: 'custom', message: 'Укажите целевой объём (знаков без пробелов)', path: ['target'] })
   }
 })
 export type TextVolumeTarget = z.infer<typeof textVolumeTargetSchema>
@@ -213,7 +213,7 @@ export const textStructureTargetsReportSchema = z.object({
 })
 
 export const textLanguageIssueSchema = z.object({
-  type: z.enum(['double_space', 'repeat_word', 'long_sentence', 'mixed_script', 'punct']),
+  type: z.enum(['empty', 'double_space', 'repeat_word', 'long_sentence', 'mixed_script', 'punct']),
   message: z.string(),
   excerpt: z.string().optional(),
 })

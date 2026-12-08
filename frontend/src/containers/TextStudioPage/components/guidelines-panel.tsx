@@ -25,8 +25,19 @@ import { ReportPanel } from './report-panel'
 
 type SideTab = 'score' | 'brief' | 'quality' | 'publish'
 
+function scoreStroke(score: number) {
+  if (score >= 80) return 'stroke-emerald-500'
+  if (score >= 50) return 'stroke-amber-500'
+  return 'stroke-destructive'
+}
+
+function scoreTone(score: number) {
+  if (score >= 80) return 'text-emerald-700 dark:text-emerald-300'
+  if (score >= 50) return 'text-amber-700 dark:text-amber-300'
+  return 'text-destructive'
+}
+
 function Gauge({ score, label }: { score: number; label: string }) {
-  const color = score >= 80 ? 'stroke-emerald-500' : score >= 50 ? 'stroke-amber-500' : 'stroke-destructive'
   const r = 22
   const c = 2 * Math.PI * r
   const dash = (score / 100) * c
@@ -40,15 +51,37 @@ function Gauge({ score, label }: { score: number; label: string }) {
             cy="27"
             r={r}
             fill="none"
-            className={color}
+            className={scoreStroke(score)}
             strokeWidth="3.5"
             strokeLinecap="round"
             strokeDasharray={`${dash} ${c}`}
           />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center text-sm font-bold">{score}</div>
+        <div className="absolute inset-0 flex items-center justify-center text-sm font-bold tabular-nums">
+          {score}
+        </div>
       </div>
       <span className="text-xs text-muted-foreground">{label}</span>
+    </div>
+  )
+}
+
+function MetricTile({
+  label,
+  value,
+  hint,
+  valueClassName,
+}: {
+  label: string
+  value: string | number
+  hint?: string
+  valueClassName?: string
+}) {
+  return (
+    <div className="rounded-sm border px-3 py-2">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={`text-lg font-semibold tabular-nums ${valueClassName ?? ''}`}>{value}</div>
+      {hint ? <div className="text-[11px] text-muted-foreground">{hint}</div> : null}
     </div>
   )
 }
@@ -172,14 +205,16 @@ export function GuidelinesPanel({
                   <path
                     d="M 14 88 A 70 70 0 0 1 154 88"
                     fill="none"
-                    className="stroke-amber-500"
+                    className={scoreStroke(report?.score ?? 0)}
                     strokeWidth="9"
                     strokeLinecap="round"
                     strokeDasharray={`${((report?.score ?? 0) / 100) * 220} 220`}
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-end justify-center pb-1">
-                  <span className="text-3xl font-bold">{report?.score ?? '—'}</span>
+                  <span className={`text-3xl font-bold tabular-nums ${report ? scoreTone(report.score) : ''}`}>
+                    {report?.score ?? '—'}
+                  </span>
                   <span className="ml-0.5 text-sm text-muted-foreground">/100</span>
                 </div>
               </div>
@@ -194,7 +229,7 @@ export function GuidelinesPanel({
               </div>
             </div>
 
-            {report && (
+            {report ? (
               <div className="flex justify-around border-b px-4 py-3">
                 <Gauge
                   score={report.gauges.spelling.score}
@@ -204,34 +239,41 @@ export function GuidelinesPanel({
                   score={report.gauges.readability.score}
                   label={t('page.textStudio.gauge.readability')}
                 />
-                <Gauge score={report.gauges.seo.score} label={t('page.textStudio.gauge.seo')} />
+                <Gauge
+                  score={report.gauges.seo.score}
+                  label={t('page.textStudio.gauge.seo')}
+                />
               </div>
-            )}
+            ) : null}
 
-            {report && (
-              <div className="border-b px-4 py-3">
-                <div className="mb-2 text-sm font-semibold">
+            {report ? (
+              <div className="space-y-2 px-4 py-3">
+                <div className="text-sm font-medium">
                   {t('page.textStudio.contentStructure')}
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2">
                   {structureRows.map(([key, row]) => (
-                    <div key={key} className="text-center">
-                      <div className="text-[10px] uppercase text-muted-foreground">
-                        {t(`page.textStudio.target.${key}`)}
-                      </div>
-                      <div className="text-xl font-bold">{row.value}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {row.min}–{row.max}
-                      </div>
-                    </div>
+                    <MetricTile
+                      key={key}
+                      label={t(`page.textStudio.target.${key}`)}
+                      value={row.value}
+                      hint={`${row.min}–${row.max}`}
+                      valueClassName={row.ok ? undefined : 'text-amber-700 dark:text-amber-300'}
+                    />
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
 
-            <div className="px-4 py-3">
-              <div className="mb-2 text-xs font-semibold">{t('page.textStudio.fullCheck')}</div>
-              <ReportPanel report={report} />
+            <div className="border-t">
+              <div className="sticky top-0 z-10 border-b bg-background/95 px-4 py-2.5 backdrop-blur">
+                <h2 className="text-sm font-medium tracking-tight">
+                  {t('page.textStudio.fullCheck')}
+                </h2>
+              </div>
+              <div className="px-4 py-3">
+                <ReportPanel report={report} />
+              </div>
             </div>
           </div>
         )}
