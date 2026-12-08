@@ -13,6 +13,8 @@ export const auditResourceTypeSchema = z.enum([
   'keyword',
   'keyword-segment',
   'drive-attachment',
+  'goal',
+  'report',
 ])
 
 export type AuditResourceType = z.infer<typeof auditResourceTypeSchema>

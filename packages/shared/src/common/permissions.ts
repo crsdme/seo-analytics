@@ -47,6 +47,13 @@ export const PERMISSIONS = [
   'notification.edit',
   'text.check',
   'text.edit',
+  'goal.get',
+  'goal.create',
+  'goal.edit',
+  'goal.remove',
+  'report.get',
+  'report.create',
+  'report.remove',
 ] as const
 
 
@@ -70,6 +77,8 @@ export const PERMISSION_GROUP_ORDER = [
   'integration',
   'notification',
   'text',
+  'goal',
+  'report',
 ] as const
 
 export type PermissionGroupId = (typeof PERMISSION_GROUP_ORDER)[number]

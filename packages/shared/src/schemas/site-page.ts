@@ -307,6 +307,7 @@ export type ArchiveSitePagesPayload = z.output<typeof archiveSitePagesBodySchema
 export const importSitemapBodySchema = z.object({
   projectId: z.string().uuid({ message: 'Выберите проект' }),
   sitemapUrl: z.string().url({ message: 'Некорректный URL sitemap' }).optional(),
+  groupIds: z.array(z.string().uuid()).optional().default([]),
 })
 
 export type ImportSitemapQuery = z.input<typeof importSitemapBodySchema>

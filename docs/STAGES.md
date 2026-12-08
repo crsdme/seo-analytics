@@ -2,7 +2,9 @@
 
 Each stage is owned by one agent. Do not expand into another stage’s files unless listed under **Allowed touch**. Fill **Contracts** before coding consumers.
 
-**Completed (do not reopen as stage work):** 0 Docs → 1 Scaffold → 2 Shared → 3 Backend core → 4 Domain API → 5 Worker → 6 Frontend MVP → 7 Compose/smoke → 8 Link enrichment → 9 CSV import/export → 10 Google hub + Sheets → 11 Mini GSC → 12 Index Check → 13 Links donor SERP → 14 Site pages → 15 Semantic core → 16 GA4 → 17 Page cockpit → 18 Drive folder bind/browse → 19 Drive attachments → 20 Content reference sync → 21 Domain Sheet publish (Links) → 21b Keywords → 21c Texts → 22 Master index Sheet → **23 Project access + Users/Roles UX** → **24 In-app notifications**. Living source of truth for shipped behavior: `docs/ARCHITECTURE.md`.
+**Completed (do not reopen as stage work):** 0 Docs → 1 Scaffold → 2 Shared → 3 Backend core → 4 Domain API → 5 Worker → 6 Frontend MVP → 7 Compose/smoke → 8 Link enrichment → 9 CSV import/export → 10 Google hub + Sheets → 11 Mini GSC → 12 Index Check → 13 Links donor SERP → 14 Site pages → 15 Semantic core → 16 GA4 → 17 Page cockpit → 18 Drive folder bind/browse → 19 Drive attachments → 20 Content reference sync → 21 Domain Sheet publish (Links) → 21b Keywords → 21c Texts → 22 Master index Sheet → **23 Project access + Users/Roles UX** → **24 In-app notifications** → **25 Links health summary** → **26 Goals + Overview** → **27 Period Report**. Living source of truth for shipped behavior: `docs/ARCHITECTURE.md`.
+
+**Next:** **27.1** Drive `reports/` Doc export *(deferred)*.
 
 ---
 
@@ -299,10 +301,79 @@ Master Sheet:
 | **DoD** | Bell badge + list + prefs; transition-only emit; new users work without prefs seed |
 | **Out of scope** | Email/Telegram, Socket.IO, per-project prefs, digests |
 
+## Stage 25 — Links health summary ✅
+
+| Field | Value |
+|-------|--------|
+| **Owner scope** | Extend `GET /api/links/summary` with dofollow / SERP index / category breakdown; Links page health cards beside status strip |
+| **Depends on** | Links CRUD + enrichment + categories + donor SERP |
+| **Files** | `@seo/shared` `linksSummaryResponseSchema`; `link.repository` aggregations; `link.service` summary; FE `SummaryStrip` / health cards |
+| **Contracts** | Response adds `dofollow` / `nofollow` / `dofollowUnknown`, `serpFound` / `serpNotFound` / `serpOther`, `byCategory[{ categoryId, name, color, count }]` (+ null category = uncategorized). Same period/access scope as status counts |
+| **DoD** | Links page shows dofollow %, SERP index %, category bars without breaking status chip filters |
+| **Out of scope** | Goal entity, Overview page, filters by dofollow/SERP (category click may reuse existing category filter) |
+
+### Stage 25 — product notes
+
+- Status strip stays the primary filter UX; health row is informational (+ optional category filter)
+- Period (`7d`/`30d`) and project scope match existing summary rules
+
+---
+
+## Stage 26 — Goals + Project Overview ✅
+
+| Field | Value |
+|-------|--------|
+| **Owner scope** | Lean `Goal` entity: project checkpoints + monthly ops (`links_purchase`, `texts_publish`) + page targets in Cockpit; `/overview`; `goal.at_risk` / `goal.achieved` notifications |
+| **Depends on** | Stage 25 (links aggregates), GSC/GA daily facts, text documents/revisions, Stage 24 notifications |
+| **Files** | `@seo/shared` goal schemas + perms; `goals` table; goal repo/mapper/service/routes; progress service; FE `OverviewPage`; Cockpit target strip; worker daily goal tick |
+| **Contracts** | Permissions `goal.get|create|edit|remove`. `kind`: `checkpoint` \| `monthly`. `metric`: `gsc_clicks` \| `ga_sessions` \| `links_live` \| `links_purchase` \| `texts_publish` \| `page_clicks` \| `page_position` \| `page_sessions`. `scopeType`: `project` \| `site_page`. Progress API returns `current`, `ratio`, `status` (`active`\|`achieved`\|`at_risk`\|`missed`). Notification types `goal.at_risk`, `goal.achieved`; entity `goal` |
+| **DoD** | Create checkpoints + monthly goals; Overview shows live progress; page Cockpit edits one page-scoped target; month-end at-risk / achieved in bell when prefs on |
+| **Out of scope** | Content pipeline goals; Goal→todo breakdown; cluster/page-group goals; email/push |
+
+### Stage 26 — product notes
+
+- Overview at `/overview` uses active project (same pattern as `/gsc`, `/links`)
+- Checkpoints = achievement tiles; monthly = progress bars with calendar-month period
+- `links_purchase` = links `createdAt` in period; `texts_publish` = docs with a `done` revision in period (fallback `status=done` + `updatedAt` in period)
+- Daily worker: `daysLeft <= 5` and `current < target` → `goal.at_risk` once per goal/period; cross ≥ target → `goal.achieved` + `achievedAt`
+- Not a task tracker
+
+---
+
+## Stage 27 — Period Report (sync → freeze) ✅
+
+| Field | Value |
+|-------|--------|
+| **Owner scope** | Create a frozen project report from DB after enqueueing GSC+GA sync; list/detail on Overview |
+| **Depends on** | Stage 26 goals, Mini GSC/GA sync queues, Links summary |
+| **Files** | `@seo/shared` report schemas + perms; `reports` table; report repo/mapper/service/routes; Overview reports UI; Drive template includes `reports` |
+| **Contracts** | Permissions `report.get\|create\|remove`. Status `syncing`\|`ready`\|`failed`. Create enqueues GSC/GA only if period metrics were not synced today. `POST /refresh` re-freezes snapshot from DB (+ Drive rewrite). Finalize-on-read freezes snapshot. Not a live Overview |
+| **DoD** | Button create report → syncing → ready with frozen KPI/goals/links; list past reports; open detail of snapshot |
+| **Out of scope** | Cron auto-weekly, email |
+
+### Stage 27 — product notes
+
+- Report = photo of synced facts + goal progress at finalize time
+- Overview stays live; reports never recompute on open
+- Drive starter tree includes `reports/` folder
+
+## Stage 27.1 — Drive report export ✅
+
+| Field | Value |
+|-------|--------|
+| **Owner scope** | Auto-publish report summary Google Doc into project Drive `reports/` when report becomes ready; manual re-publish |
+| **Depends on** | Stage 27, Drive bind + Docs adapter |
+| **Files** | `reports.drive_file_id` / `drive_url`; `POST /api/reports/publish`; Overview Open in Drive / Save to Drive |
+| **Contracts** | On finalize→ready: best-effort `createGoogleDoc` under `reports/` (owner + Drive bound). Publish overwrites existing Doc or recreates. Soft-fail if Drive unbound — report still ready |
+| **DoD** | Ready report lands as Doc in Drive `reports/`; detail shows Drive link; retry via Save to Drive |
+| **Out of scope** | Master Sheet row for reports; cron auto-weekly |
+
+---
+
 ## Parallelism
 
 ```
-[0–22 + 21b + 21c done] → 23 project access → 24 notifications
+[0–27.1 done]
 ```
 
 Drive/Sheets MVP line is complete for documented stages.

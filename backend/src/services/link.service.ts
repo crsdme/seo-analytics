@@ -73,11 +73,15 @@ export async function getLinksSummary(userId: string, payload: GetLinksSummaryPa
   const access = payload.projectId
     ? { all: true as const }
     : toListAccess(await resolveAccessScope(userId))
-  const counts = await linkRepo.summarizeByStatus({
+  const scope = {
     ...access,
     projectId: payload.projectId,
     since: periodToSince(payload.period),
-  })
+  }
+  const [counts, health] = await Promise.all([
+    linkRepo.summarizeByStatus(scope),
+    linkRepo.summarizeHealth(scope),
+  ])
   const unknown = counts.unknown ?? 0
   const missing = counts.missing ?? 0
   const error = counts.error ?? 0
@@ -93,6 +97,13 @@ export async function getLinksSummary(userId: string, payload: GetLinksSummaryPa
     ok,
     checking,
     total: unknown + missing + error + anchorMismatch + ok + checking,
+    dofollow: health.dofollow,
+    nofollow: health.nofollow,
+    dofollowUnknown: health.dofollowUnknown,
+    serpFound: health.serpFound,
+    serpNotFound: health.serpNotFound,
+    serpOther: health.serpOther,
+    byCategory: health.byCategory,
   })
 }
 

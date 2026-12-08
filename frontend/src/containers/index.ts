@@ -1,4 +1,5 @@
 export { ProjectsPage } from './ProjectsPage'
+export { OverviewPage } from './OverviewPage'
 export { LinksPage } from './LinksPage'
 export { CategoriesPage } from './CategoriesPage'
 export { PageGroupsPage } from './PageGroupsPage'

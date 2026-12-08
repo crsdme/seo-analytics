@@ -115,12 +115,79 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'link.anchor_mismatch',
   'link.error',
   'page.reference_mismatch',
+  'goal.at_risk',
+  'goal.achieved',
 ])
 
 export const notificationEntityTypeEnum = pgEnum('notification_entity_type', [
   'link',
   'site-page',
+  'goal',
 ])
+
+export const goalKindEnum = pgEnum('goal_kind', ['checkpoint', 'monthly'])
+
+export const goalMetricEnum = pgEnum('goal_metric', [
+  'gsc_clicks',
+  'ga_sessions',
+  'links_live',
+  'links_purchase',
+  'texts_publish',
+  'page_clicks',
+  'page_position',
+  'page_sessions',
+])
+
+export const goalScopeTypeEnum = pgEnum('goal_scope_type', ['project', 'site_page'])
+
+export const goals = pgTable('goals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  kind: goalKindEnum('kind').notNull(),
+  metric: goalMetricEnum('metric').notNull(),
+  scopeType: goalScopeTypeEnum('scope_type').notNull().default('project'),
+  scopeId: uuid('scope_id'),
+  targetValue: doublePrecision('target_value').notNull(),
+  baselineValue: doublePrecision('baseline_value'),
+  periodStart: timestamp('period_start', { withTimezone: true }),
+  periodEnd: timestamp('period_end', { withTimezone: true }),
+  title: text('title'),
+  achievedAt: timestamp('achieved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export type GoalRow = typeof goals.$inferSelect
+export type GoalInsert = typeof goals.$inferInsert
+
+export const reportStatusEnum = pgEnum('report_status', ['syncing', 'ready', 'failed'])
+export const reportPeriodEnum = pgEnum('report_period', ['7d', '28d'])
+
+export const reports = pgTable('reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  period: reportPeriodEnum('period').notNull().default('28d'),
+  periodStart: text('period_start').notNull(),
+  periodEnd: text('period_end').notNull(),
+  status: reportStatusEnum('status').notNull().default('syncing'),
+  title: text('title'),
+  syncError: text('sync_error'),
+  snapshot: jsonb('snapshot').$type<Record<string, unknown>>(),
+  driveFileId: text('drive_file_id'),
+  driveUrl: text('drive_url'),
+  readyAt: timestamp('ready_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export type ReportRow = typeof reports.$inferSelect
+export type ReportInsert = typeof reports.$inferInsert
 
 export const notifications = pgTable('notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -648,6 +715,8 @@ export const sitemapImportJobs = pgTable('sitemap_import_jobs', {
     .references(() => users.id, { onDelete: 'cascade' }),
   status: sitemapImportJobStatusEnum('status').notNull().default('pending'),
   sitemapUrl: text('sitemap_url'),
+  /** Page groups to attach to imported pages. */
+  groupIds: jsonb('group_ids').$type<string[]>().notNull().default([]),
   totalCount: integer('total_count').notNull().default(0),
   doneCount: integer('done_count').notNull().default(0),
   importedCount: integer('imported_count').notNull().default(0),

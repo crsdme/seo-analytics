@@ -9,6 +9,7 @@ export const DRIVE_FOLDER_TEMPLATE = [
   'meta',
   'links',
   'semantics',
+  'reports',
 ] as const
 
 export type DriveFolderTemplateName = (typeof DRIVE_FOLDER_TEMPLATE)[number]

@@ -3,6 +3,7 @@ import { and, eq, lte, sql } from 'drizzle-orm'
 import type { Redis } from 'ioredis'
 import { env } from './config/env.js'
 import { db, links } from './db/client.js'
+import { runGoalChecks } from './lib/goal-check.js'
 
 const LINK_CHECK_QUEUE = 'link-checks'
 
@@ -39,6 +40,13 @@ export function startScheduler(connection: Redis) {
       }
 
       if (dueLinks.length) console.log(`Scheduler enqueued ${dueLinks.length} due links`)
+
+      try {
+        await runGoalChecks(connection)
+      }
+      catch (goalErr) {
+        console.error('Goal check failed', goalErr)
+      }
     }
     catch (err) {
       console.error('Scheduler tick failed', err)

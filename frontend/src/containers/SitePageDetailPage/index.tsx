@@ -58,6 +58,7 @@ import {
 import { DocumentsTab } from './components/documents-tab'
 import { KeywordsTab } from './components/keywords-tab'
 import { HealthStrip, KeywordPresenceOverview } from './components/overview-health'
+import { PageGoalsStrip } from './components/page-goals-strip'
 
 type TabId =
   | 'overview'
@@ -449,6 +450,9 @@ export function SitePageDetailPage() {
         {tab === 'overview' && (
           <div className="space-y-6">
             <HealthStrip page={data} cockpit={cockpit.data} isLoading={cockpit.isLoading} />
+            {projectId ? (
+              <PageGoalsStrip projectId={projectId} sitePageId={data.id} />
+            ) : null}
             <div className="grid gap-4 md:grid-cols-2">
               <InfoCard label={t('page.sitePages.columns.source')} value={t(`page.sitePages.source.${data.source}`)} />
               <InfoCard

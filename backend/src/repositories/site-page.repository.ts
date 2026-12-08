@@ -256,6 +256,25 @@ export async function findByProjectAndPath(
   return rows[0]
 }
 
+export async function findByProjectAndPaths(
+  projectId: string,
+  paths: string[],
+): Promise<SitePageRow[]> {
+  const unique = [...new Set(paths)]
+  if (unique.length === 0) return []
+  const out: SitePageRow[] = []
+  const chunkSize = 500
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize)
+    const rows = await db
+      .select()
+      .from(sitePages)
+      .where(and(eq(sitePages.projectId, projectId), inArray(sitePages.path, chunk)))
+    out.push(...rows)
+  }
+  return out
+}
+
 export async function create(data: SitePageInsert): Promise<SitePageRow> {
   const rows = await db.insert(sitePages).values(data).returning()
   return rows[0]!

@@ -269,12 +269,14 @@ export async function removeSitePages(userId: string, payload: RemoveSitePagePay
 
 export async function importSitemap(userId: string, payload: ImportSitemapPayload) {
   const project = await assertProjectOwner(payload.projectId, userId)
+  await assertGroupsInProject(payload.groupIds, project.id)
   const sitemapUrl = payload.sitemapUrl ?? defaultSitemapUrl(project.domain)
   const job = await sitePageRepo.createImportJob({
     projectId: project.id,
     userId,
     status: 'pending',
     sitemapUrl,
+    groupIds: payload.groupIds ?? [],
   })
   await enqueueSitemapImport(job.id)
   return successResponse(mapSitemapImportJobToDTO(job), 'Queued', 202)
@@ -309,9 +311,16 @@ export async function importUrls(userId: string, payload: ImportSitePageUrlsPayl
   }
 
   const { imported, ids } = await sitePageRepo.upsertMany(inserts)
-  if ((payload.groupIds?.length ?? 0) > 0) {
-    for (const id of ids) {
-      await sitePageRepo.setPageGroups(id, payload.groupIds ?? [])
+  const groupIds = payload.groupIds ?? []
+  if (groupIds.length > 0) {
+    // Prefer newly inserted ids; also attach to already-existing URLs in this batch.
+    const existing = await sitePageRepo.findByProjectAndPaths(
+      project.id,
+      inserts.map(row => row.path),
+    )
+    const allIds = [...new Set([...ids, ...existing.map(row => row.id)])]
+    for (const id of allIds) {
+      await sitePageRepo.addPageGroups(id, groupIds)
     }
   }
   return successResponse({ imported, skipped: inserts.length - imported }, 'Imported')

@@ -6,6 +6,8 @@ export const notificationTypeSchema = z.enum([
   'link.anchor_mismatch',
   'link.error',
   'page.reference_mismatch',
+  'goal.at_risk',
+  'goal.achieved',
 ])
 
 export type NotificationType = z.infer<typeof notificationTypeSchema>
@@ -15,9 +17,11 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   'link.anchor_mismatch',
   'link.error',
   'page.reference_mismatch',
+  'goal.at_risk',
+  'goal.achieved',
 ]
 
-export const notificationEntityTypeSchema = z.enum(['link', 'site-page'])
+export const notificationEntityTypeSchema = z.enum(['link', 'site-page', 'goal'])
 export type NotificationEntityType = z.infer<typeof notificationEntityTypeSchema>
 
 export const notificationDTOSchema = z.object({

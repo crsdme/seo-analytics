@@ -41,7 +41,7 @@ export async function emitNotifications(params: {
   type: NotificationType
   projectId: string
   ownerId: string
-  entityType: 'link' | 'site-page'
+  entityType: 'link' | 'site-page' | 'goal'
   entityId: string
   title: string
   body?: string | null

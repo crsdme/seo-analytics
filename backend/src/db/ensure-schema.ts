@@ -1141,7 +1141,9 @@ export async function ensureSchema() {
         'link.missing',
         'link.anchor_mismatch',
         'link.error',
-        'page.reference_mismatch'
+        'page.reference_mismatch',
+        'goal.at_risk',
+        'goal.achieved'
       );
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$
@@ -1149,8 +1151,29 @@ export async function ensureSchema() {
 
   await db.execute(sql`
     DO $$ BEGIN
-      CREATE TYPE notification_entity_type AS ENUM ('link', 'site-page');
+      ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'goal.at_risk';
+    EXCEPTION WHEN others THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'goal.achieved';
+    EXCEPTION WHEN others THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE notification_entity_type AS ENUM ('link', 'site-page', 'goal');
     EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      ALTER TYPE notification_entity_type ADD VALUE IF NOT EXISTS 'goal';
+    EXCEPTION WHEN others THEN NULL;
     END $$
   `)
 
@@ -1270,5 +1293,116 @@ export async function ensureSchema() {
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS text_document_revisions_doc_idx
       ON text_document_revisions (document_id, created_at DESC)
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE goal_kind AS ENUM ('checkpoint', 'monthly');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE goal_metric AS ENUM (
+        'gsc_clicks',
+        'ga_sessions',
+        'links_live',
+        'links_purchase',
+        'texts_publish',
+        'page_clicks',
+        'page_position',
+        'page_sessions'
+      );
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE goal_scope_type AS ENUM ('project', 'site_page');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS goals (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+      kind goal_kind NOT NULL,
+      metric goal_metric NOT NULL,
+      scope_type goal_scope_type NOT NULL DEFAULT 'project',
+      scope_id uuid,
+      target_value double precision NOT NULL,
+      baseline_value double precision,
+      period_start timestamptz,
+      period_end timestamptz,
+      title text,
+      achieved_at timestamptz,
+      created_at timestamptz DEFAULT now() NOT NULL,
+      updated_at timestamptz DEFAULT now() NOT NULL
+    )
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS goals_project_idx
+      ON goals (project_id, kind, created_at DESC)
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS goals_scope_idx
+      ON goals (scope_type, scope_id)
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE report_status AS ENUM ('syncing', 'ready', 'failed');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      CREATE TYPE report_period AS ENUM ('7d', '28d');
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `)
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS reports (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+      period report_period NOT NULL DEFAULT '28d',
+      period_start text NOT NULL,
+      period_end text NOT NULL,
+      status report_status NOT NULL DEFAULT 'syncing',
+      title text,
+      sync_error text,
+      snapshot jsonb,
+      drive_file_id text,
+      drive_url text,
+      ready_at timestamptz,
+      created_at timestamptz DEFAULT now() NOT NULL,
+      updated_at timestamptz DEFAULT now() NOT NULL
+    )
+  `)
+
+  await db.execute(sql`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'reports' AND column_name = 'drive_file_id'
+      ) THEN
+        ALTER TABLE reports ADD COLUMN drive_file_id text;
+        ALTER TABLE reports ADD COLUMN drive_url text;
+      END IF;
+    END $$
+  `)
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS reports_project_idx
+      ON reports (project_id, created_at DESC)
   `)
 }

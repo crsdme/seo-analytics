@@ -203,6 +203,15 @@ export const getLinksSummaryQuerySchema = z.object({
 
 export type GetLinksSummaryPayload = z.output<typeof getLinksSummaryQuerySchema>
 
+export const linksSummaryCategoryBucketSchema = z.object({
+  categoryId: z.string().uuid().nullable(),
+  name: z.string().nullable(),
+  color: z.string().nullable(),
+  count: z.number().int(),
+})
+
+export type LinksSummaryCategoryBucket = z.infer<typeof linksSummaryCategoryBucketSchema>
+
 export const linksSummaryResponseSchema = z.object({
   period: summaryPeriodSchema,
   unknown: z.number().int(),
@@ -212,6 +221,13 @@ export const linksSummaryResponseSchema = z.object({
   ok: z.number().int(),
   checking: z.number().int(),
   total: z.number().int(),
+  dofollow: z.number().int(),
+  nofollow: z.number().int(),
+  dofollowUnknown: z.number().int(),
+  serpFound: z.number().int(),
+  serpNotFound: z.number().int(),
+  serpOther: z.number().int(),
+  byCategory: z.array(linksSummaryCategoryBucketSchema),
 })
 
 export type LinksSummaryResponse = z.infer<typeof linksSummaryResponseSchema>

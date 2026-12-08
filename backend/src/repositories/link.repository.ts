@@ -141,15 +141,15 @@ export async function markSerpChecking(ids: string[]): Promise<void> {
     .where(inArray(links.id, ids))
 }
 
-export async function summarizeByStatus(payload: {
+function summaryScopeConditions(payload: {
   all?: boolean
   projectIds?: string[]
   projectId?: string
   since: Date
-}): Promise<Record<string, number>> {
+}): ReturnType<typeof eq>[] | null {
   const conditions: ReturnType<typeof eq>[] = []
   if (!payload.all) {
-    if (!payload.projectIds?.length) return {}
+    if (!payload.projectIds?.length) return null
     conditions.push(inArray(projects.id, payload.projectIds))
   }
   if (payload.projectId) conditions.push(eq(links.projectId, payload.projectId))
@@ -160,6 +160,17 @@ export async function summarizeByStatus(payload: {
       gte(links.lastCheckedAt, payload.since),
     )!,
   )
+  return conditions
+}
+
+export async function summarizeByStatus(payload: {
+  all?: boolean
+  projectIds?: string[]
+  projectId?: string
+  since: Date
+}): Promise<Record<string, number>> {
+  const conditions = summaryScopeConditions(payload)
+  if (!conditions) return {}
 
   const rows = await db
     .select({
@@ -174,6 +185,119 @@ export async function summarizeByStatus(payload: {
   const out: Record<string, number> = {}
   for (const row of rows) out[row.status] = Number(row.value)
   return out
+}
+
+export async function summarizeHealth(payload: {
+  all?: boolean
+  projectIds?: string[]
+  projectId?: string
+  since: Date
+}): Promise<{
+  dofollow: number
+  nofollow: number
+  dofollowUnknown: number
+  serpFound: number
+  serpNotFound: number
+  serpOther: number
+  byCategory: Array<{
+    categoryId: string | null
+    name: string | null
+    color: string | null
+    count: number
+  }>
+}> {
+  const empty = {
+    dofollow: 0,
+    nofollow: 0,
+    dofollowUnknown: 0,
+    serpFound: 0,
+    serpNotFound: 0,
+    serpOther: 0,
+    byCategory: [] as Array<{
+      categoryId: string | null
+      name: string | null
+      color: string | null
+      count: number
+    }>,
+  }
+  const conditions = summaryScopeConditions(payload)
+  if (!conditions) return empty
+
+  const where = and(...conditions)
+
+  const [dofollowRows, serpRows, categoryRows] = await Promise.all([
+    db
+      .select({
+        bucket: sql<string>`case
+          when ${links.isDofollow} = true then 'dofollow'
+          when ${links.isDofollow} = false then 'nofollow'
+          else 'unknown'
+        end`.as('bucket'),
+        value: count(),
+      })
+      .from(links)
+      .innerJoin(projects, eq(links.projectId, projects.id))
+      .where(where)
+      .groupBy(sql`case
+          when ${links.isDofollow} = true then 'dofollow'
+          when ${links.isDofollow} = false then 'nofollow'
+          else 'unknown'
+        end`),
+    db
+      .select({
+        bucket: sql<string>`case
+          when ${links.serpIndexStatus} = 'found' then 'found'
+          when ${links.serpIndexStatus} = 'not_found' then 'not_found'
+          else 'other'
+        end`.as('bucket'),
+        value: count(),
+      })
+      .from(links)
+      .innerJoin(projects, eq(links.projectId, projects.id))
+      .where(where)
+      .groupBy(sql`case
+          when ${links.serpIndexStatus} = 'found' then 'found'
+          when ${links.serpIndexStatus} = 'not_found' then 'not_found'
+          else 'other'
+        end`),
+    db
+      .select({
+        categoryId: links.categoryId,
+        name: linkCategories.name,
+        color: linkCategories.color,
+        value: count(),
+      })
+      .from(links)
+      .innerJoin(projects, eq(links.projectId, projects.id))
+      .leftJoin(linkCategories, eq(links.categoryId, linkCategories.id))
+      .where(where)
+      .groupBy(links.categoryId, linkCategories.name, linkCategories.color),
+  ])
+
+  const dofollowMap: Record<string, number> = {}
+  for (const row of dofollowRows) dofollowMap[row.bucket] = Number(row.value)
+
+  const serpMap: Record<string, number> = {}
+  for (const row of serpRows) serpMap[row.bucket] = Number(row.value)
+
+  const byCategory = categoryRows
+    .map(row => ({
+      categoryId: row.categoryId,
+      name: row.name,
+      color: row.color,
+      count: Number(row.value),
+    }))
+    .sort((a, b) => b.count - a.count)
+
+  return {
+    dofollow: dofollowMap.dofollow ?? 0,
+    nofollow: dofollowMap.nofollow ?? 0,
+    dofollowUnknown: dofollowMap.unknown ?? 0,
+    serpFound: serpMap.found ?? 0,
+    serpNotFound: serpMap.not_found ?? 0,
+    serpOther: serpMap.other ?? 0,
+    byCategory,
+  }
 }
 
 /** Links whose targetUrl matches any of the SitePage URL variants. */

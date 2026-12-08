@@ -15,6 +15,7 @@ export function App() {
       <Route path="/" element={<Layout />}>
         <Route index element={<Navigate to="/projects" replace />} />
         <Route path="projects" element={<Pages.ProjectsPage />} />
+        <Route path="overview" element={<Pages.OverviewPage />} />
         <Route path="links" element={<Pages.LinksPage />} />
         <Route path="tools/link-discover" element={<Pages.DiscoverPage />} />
         <Route path="tools/index-check" element={<Pages.IndexCheckPage />} />

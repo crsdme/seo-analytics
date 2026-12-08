@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { env } from '../config/env.js'
-import { db, projects, sitePages, sitemapImportJobs } from '../db/client.js'
+import { db, pageGroupLinks, projects, sitePages, sitemapImportJobs } from '../db/client.js'
 import { waitForDomainSlot } from '../lib/domain-limiter.js'
 import { parseSitemapXml } from '../lib/parse-sitemap.js'
 import { hostnameMatchesDomain, normalizeSitePageUrl } from '../lib/site-page-url.js'
@@ -154,6 +154,32 @@ export async function processSitemapImport(jobId: string, transport: FetchTransp
           .update(sitePages)
           .set({ archivedAt: now, updatedAt: now })
           .where(inArray(sitePages.id, chunk))
+      }
+    }
+
+    const groupIds = [...new Set((job.groupIds ?? []).filter(Boolean))]
+    if (groupIds.length > 0 && presentPaths.length > 0) {
+      const pageIds: string[] = []
+      for (let i = 0; i < presentPaths.length; i += 500) {
+        const chunk = presentPaths.slice(i, i + 500)
+        const rows = await db
+          .select({ id: sitePages.id })
+          .from(sitePages)
+          .where(and(
+            eq(sitePages.projectId, project.id),
+            inArray(sitePages.path, chunk),
+          ))
+        pageIds.push(...rows.map(r => r.id))
+      }
+      const links = pageIds.flatMap(sitePageId =>
+        groupIds.map(groupId => ({ sitePageId, groupId })),
+      )
+      for (let i = 0; i < links.length; i += 500) {
+        const chunk = links.slice(i, i + 500)
+        await db
+          .insert(pageGroupLinks)
+          .values(chunk)
+          .onConflictDoNothing({ target: [pageGroupLinks.sitePageId, pageGroupLinks.groupId] })
       }
     }
 

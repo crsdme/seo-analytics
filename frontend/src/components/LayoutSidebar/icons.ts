@@ -14,6 +14,7 @@ import {
   Sheet,
   Shield,
   Tags,
+  Target,
   Users,
   Wrench,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ export const SIDEMENU_ICONS = {
   Wrench,
   ChartNoAxesCombined,
   ChartColumn,
+  Target,
   Settings,
   Tags,
   Users,

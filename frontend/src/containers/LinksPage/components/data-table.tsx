@@ -155,6 +155,8 @@ export function DataTable() {
         onPeriodChange={setPeriod}
         status={filters.status}
         onStatusChange={next => setFilters({ status: next })}
+        categoryId={filters.categoryId}
+        onCategoryChange={next => setFilters({ categoryId: next })}
       />
 
       <div className="mt-4 flex w-full flex-wrap items-end justify-between gap-2 py-2 max-md:flex-col max-md:items-stretch">

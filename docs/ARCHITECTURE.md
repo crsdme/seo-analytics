@@ -66,6 +66,13 @@ Response envelope:
 last check signals: `foundRel`, `isDofollow`, `metaRobots`, `xRobotsTag`, `isIndexable`, `redirectChain`,
 Donor SERP index (best-effort on `sourceUrl`): `serpIndexStatus`, `serpIndexCheckedAt`.
 GSC performance (12‑mo): `gscClicks`, `gscImpressions`, `gscCtr`, `gscPosition`, `gscPerfSyncedAt`.
+`GET /api/links/summary`: status counts + health (`dofollow`/`nofollow`/`dofollowUnknown`, SERP buckets, `byCategory`).
+
+### Goal *(Stage 26)*
+`id`, `projectId`, `createdBy?`, `kind` (`checkpoint`|`monthly`), `metric`, `scopeType` (`project`|`site_page`),
+`scopeId?`, `targetValue`, `baselineValue?`, `periodStart?`, `periodEnd?`, `title?`, `achievedAt?`, timestamps.
+Progress computed on read from Links / GSC / GA / text documents. UI: `/overview` + page Cockpit targets.
+Notifications: `goal.at_risk`, `goal.achieved`.
 
 ### LinkCheck
 History row per run: `result`, `httpStatus?`, `foundHref?`, `foundAnchor?`, `errorMessage?`, `durationMs?`,
@@ -95,6 +102,7 @@ Assigned projects via **ProjectMember** (`project_members`: `projectId`, `userId
 
 ### Notification (in-app)
 `notifications`: per-user inbox rows (`type`, `projectId`, `entityType`/`entityId`, `title`, `body`, `href`, `readAt`).
+Types include link/page events plus `goal.at_risk` / `goal.achieved` (entity `goal`).
 `notification_preferences`: per-user toggles by type (missing row = enabled).
 Recipients for project events = owner + members. No email/push in MVP.
 
@@ -153,6 +161,8 @@ UUID strings (`gen_random_uuid()` / app-side `crypto.randomUUID()`).
 | **Keyword** *(Stage 15)* | Project semantic core; attach to SitePages; segments dictionary (M2M) | `keywords`, `keyword_segments`, `keyword_segment_links`, `site_page_keywords`, `/keywords` |
 | **GA4 metrics** *(Stage 16)* | On-site Analytics for bound property | `ga_property_daily`, `ga_page_metrics`, `/analytics` |
 | **Drive / Sheets** *(18–22)* | Folder bind *(18)*; attachments *(19)*; reference sync + templates *(20/20.1)*; domain Sheet publish *(21/21b/21c)*; Master index *(22)* | `driveFolderId`, `contentSelector`, `masterSheetId`, `drive_attachments`, `site_page_references`, `links_sheet` / `keywords_sheet` / `texts_sheet` |
+| **Goal** *(Stage 26)* | Checkpoints + monthly ops targets; page targets in Cockpit; not a task list | `goals`, `/overview`, Cockpit strip |
+| **Report** *(Stage 27 / 27.1)* | Frozen period snapshot after GSC/GA sync; Doc published to Drive `reports/` | `reports`, Overview list/detail + Drive link |
 
 Do not collapse SitePage into Link or into GSC page rows — join by normalized URL when a cross-view is needed. Drive/Sheets are not a second database.
 
@@ -180,6 +190,11 @@ Still deferred until their stages: proxy pool UI, billing, Socket.IO (realtime b
 - **21b — Keywords Sheet publish** *(done)* — `{domain:'keywords'}` → Drive `semantics/semantics` + `keywords_sheet` attach
 - **21c — Texts Sheet publish** *(done)* — `{domain:'texts'}` → Drive `text/texts` + `texts_sheet` attach (`id,url,path,tzDocUrl,textDocUrl`)
 - **22 — Master index Sheet** *(done)* — `POST /api/sheets/refresh-master` → Drive root `master` + `projects.masterSheetId`
+- **23 — Project access** *(done)* — `project_members`; owner \|\| member \|\| admin
+- **24 — In-app notifications** *(done)* — inbox + prefs; link/page events
+- **25 — Links health summary** *(done)* — summary dofollow / SERP / category cards on Links
+- **26 — Goals + Overview** *(done)* — `goals` entity, `/overview`, Cockpit page targets, monthly at-risk alerts
+- **27 / 27.1 — Period Report** *(done)* — sync GSC+GA then freeze snapshot; auto Doc into Drive `reports/` on ready
 
 **SoT rule:** App DB operates; Drive stores files; domain Sheets are publish surfaces; Master Sheet is a human index of links.
 Reference sync reads Drive Docs/Sheets attached as `meta_source` / `text_source` and compares to the latest SitePageSnapshot — it does not write back to the site.

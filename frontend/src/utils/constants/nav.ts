@@ -4,7 +4,7 @@ export type NavMenuItem = {
   url?: string
   /** Open in a new tab (Google Sheet / Drive), not an in-app route. */
   external?: boolean
-  icon: 'FolderKanban' | 'Link2' | 'Wrench' | 'ChartNoAxesCombined' | 'ChartColumn' | 'Settings' | 'Tags' | 'Users' | 'Shield' | 'Languages' | 'ScrollText' | 'Plug' | 'FileText' | 'FilePenLine' | 'KeyRound' | 'FolderOpen' | 'Sheet'
+  icon: 'FolderKanban' | 'Link2' | 'Wrench' | 'ChartNoAxesCombined' | 'ChartColumn' | 'Settings' | 'Tags' | 'Users' | 'Shield' | 'Languages' | 'ScrollText' | 'Plug' | 'FileText' | 'FilePenLine' | 'KeyRound' | 'FolderOpen' | 'Sheet' | 'Target'
   items?: Array<{ id: string; titleKey: string; url: string; external?: boolean }>
 }
 
@@ -62,6 +62,12 @@ export const NAV_SECTIONS: NavSection[] = [
     id: 'stats',
     titleKey: 'nav.sectionStats',
     items: [
+      {
+        id: 'overview',
+        titleKey: 'nav.overview',
+        url: '/overview',
+        icon: 'Target',
+      },
       {
         id: 'gsc',
         titleKey: 'nav.gsc',

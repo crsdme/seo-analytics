@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { toApiError } from '@/api/errors'
+import { usePageGroups } from '@/api/hooks/page-group'
 import {
   useImportSitePageUrls,
   useImportSitemap,
   useSitemapImportJob,
 } from '@/api/hooks/site-page'
+import { SelectMenu } from '@/components'
 import {
   Button,
+  ColorBadge,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -42,19 +45,34 @@ export function ImportDialog({
   const { projectId } = useActiveProject()
   const importSitemap = useImportSitemap()
   const importUrls = useImportSitePageUrls()
+  const groups = usePageGroups(
+    { projectId, limit: 100 },
+    { enabled: Boolean(projectId) && open },
+  )
 
   const [mode, setMode] = useState<'sitemap' | 'urls'>('sitemap')
   const [sitemapUrl, setSitemapUrl] = useState('')
   const [urlsText, setUrlsText] = useState('')
+  const [groupIds, setGroupIds] = useState<string[]>([])
   const [jobId, setJobId] = useState<string | undefined>()
 
   const jobQuery = useSitemapImportJob(jobId, Boolean(jobId) && open)
+
+  const groupOptions = useMemo(
+    () => (groups.data?.items ?? []).map(g => ({ label: g.name, value: g.id })),
+    [groups.data?.items],
+  )
+  const groupsById = useMemo(
+    () => new Map((groups.data?.items ?? []).map(g => [g.id, g])),
+    [groups.data?.items],
+  )
 
   useEffect(() => {
     if (!open) {
       setJobId(undefined)
       setSitemapUrl('')
       setUrlsText('')
+      setGroupIds([])
     }
   }, [open])
 
@@ -81,6 +99,7 @@ export function ImportDialog({
       const job = await importSitemap.mutateAsync({
         projectId,
         sitemapUrl: sitemapUrl.trim() || undefined,
+        groupIds,
       })
       setJobId(job.id)
       toast.success(t('page.sitePages.importQueued'))
@@ -98,7 +117,7 @@ export function ImportDialog({
       return
     }
     try {
-      const result = await importUrls.mutateAsync({ projectId, urls })
+      const result = await importUrls.mutateAsync({ projectId, urls, groupIds })
       toast.success(t('page.sitePages.importUrlsDone', {
         imported: result.imported,
         skipped: result.skipped,
@@ -178,6 +197,36 @@ export function ImportDialog({
                   />
                 </Field>
               )}
+
+          <Field>
+            <FieldLabel>{t('page.sitePages.columns.groups')}</FieldLabel>
+            <SelectMenu
+              options={groupOptions}
+              value={groupIds}
+              onValueChange={(value) => {
+                setGroupIds(Array.isArray(value) ? value : value ? [value] : [])
+              }}
+              isSearch
+              isMulti
+              clearable
+              disabled={!projectId || busy}
+              placeholder={t('page.sitePages.importGroupsPlaceholder')}
+              emptyMessage={t('page.sitePages.noGroupsYet')}
+              renderOption={(option) => {
+                const group = groupsById.get(option.value)
+                return group
+                  ? <ColorBadge color={group.color}>{group.name}</ColorBadge>
+                  : option.label
+              }}
+              renderValue={(option) => {
+                const group = groupsById.get(option.value)
+                return group
+                  ? <ColorBadge color={group.color}>{group.name}</ColorBadge>
+                  : option.label
+              }}
+            />
+            <p className="text-xs text-muted-foreground">{t('page.sitePages.importGroupsHint')}</p>
+          </Field>
         </div>
 
         <DialogFooter>

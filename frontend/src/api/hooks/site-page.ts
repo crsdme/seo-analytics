@@ -268,7 +268,11 @@ export function useRemoveSitePages() {
 export function useImportSitemap() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: { projectId: string; sitemapUrl?: string }) => {
+    mutationFn: async (payload: {
+      projectId: string
+      sitemapUrl?: string
+      groupIds?: string[]
+    }) => {
       const { data } = await api.post<Envelope<SitemapImportJobDTO>>(
         '/api/site-pages/import-sitemap',
         payload,

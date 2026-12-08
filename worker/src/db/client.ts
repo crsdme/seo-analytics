@@ -75,12 +75,48 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'link.anchor_mismatch',
   'link.error',
   'page.reference_mismatch',
+  'goal.at_risk',
+  'goal.achieved',
 ])
 
 export const notificationEntityTypeEnum = pgEnum('notification_entity_type', [
   'link',
   'site-page',
+  'goal',
 ])
+
+export const goalKindEnum = pgEnum('goal_kind', ['checkpoint', 'monthly'])
+
+export const goalMetricEnum = pgEnum('goal_metric', [
+  'gsc_clicks',
+  'ga_sessions',
+  'links_live',
+  'links_purchase',
+  'texts_publish',
+  'page_clicks',
+  'page_position',
+  'page_sessions',
+])
+
+export const goalScopeTypeEnum = pgEnum('goal_scope_type', ['project', 'site_page'])
+
+export const goals = pgTable('goals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull(),
+  createdBy: uuid('created_by'),
+  kind: goalKindEnum('kind').notNull(),
+  metric: goalMetricEnum('metric').notNull(),
+  scopeType: goalScopeTypeEnum('scope_type').notNull().default('project'),
+  scopeId: uuid('scope_id'),
+  targetValue: doublePrecision('target_value').notNull(),
+  baselineValue: doublePrecision('baseline_value'),
+  periodStart: timestamp('period_start', { withTimezone: true }),
+  periodEnd: timestamp('period_end', { withTimezone: true }),
+  title: text('title'),
+  achievedAt: timestamp('achieved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 export const notifications = pgTable('notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -369,6 +405,15 @@ export const sitePages = pgTable('site_pages', {
   unique('site_pages_project_path_unique').on(table.projectId, table.path),
 ])
 
+export const pageGroupLinks = pgTable('page_group_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sitePageId: uuid('site_page_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique('page_group_links_unique').on(table.sitePageId, table.groupId),
+])
+
 export const keywordSegments = pgTable('keyword_segments', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id').notNull(),
@@ -434,6 +479,7 @@ export const sitemapImportJobs = pgTable('sitemap_import_jobs', {
   userId: uuid('user_id').notNull(),
   status: sitemapImportJobStatusEnum('status').notNull().default('pending'),
   sitemapUrl: text('sitemap_url'),
+  groupIds: jsonb('group_ids').$type<string[]>().notNull().default([]),
   totalCount: integer('total_count').notNull().default(0),
   doneCount: integer('done_count').notNull().default(0),
   importedCount: integer('imported_count').notNull().default(0),
@@ -514,6 +560,20 @@ export const textDocuments = pgTable('text_documents', {
   driveUrl: text('drive_url'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const textDocumentRevisions = pgTable('text_document_revisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  documentId: uuid('document_id').notNull(),
+  title: text('title').notNull(),
+  status: textDocumentStatusEnum('status').notNull(),
+  tzMarkdown: text('tz_markdown').notNull().default(''),
+  bodyMarkdown: text('body_markdown').notNull().default(''),
+  metaTitle: text('meta_title').notNull().default(''),
+  metaDescription: text('meta_description').notNull().default(''),
+  slug: text('slug').notNull().default(''),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL })

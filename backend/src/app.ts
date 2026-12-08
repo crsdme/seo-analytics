@@ -26,6 +26,8 @@ import { sitePageRouter } from './routes/site-page.route.js'
 import { userRoleRouter } from './routes/user-role.route.js'
 import { userRouter } from './routes/user.route.js'
 import { notificationRouter } from './routes/notification.route.js'
+import { goalRouter } from './routes/goal.route.js'
+import { reportRouter } from './routes/report.route.js'
 
 export function createApp() {
   const app = express()
@@ -62,6 +64,8 @@ export function createApp() {
   app.use('/api/keyword-segments', keywordSegmentRouter)
   app.use('/api/notifications', notificationRouter)
   app.use('/api/text', textRouter)
+  app.use('/api/goals', goalRouter)
+  app.use('/api/reports', reportRouter)
 
   app.use(errorMiddleware)
   return app
