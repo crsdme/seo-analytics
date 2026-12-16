@@ -20,8 +20,9 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      # Build DATABASE_URL / REDIS_URL inside the app (avoids compose URL interpolation bugs)
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
       APP_URL: ${APP_URL:-https://seo.example.com}
       API_URL: ${API_URL:-https://api.seo.example.com}
     expose:
@@ -44,8 +45,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
       API_URL: ${API_URL:-https://api.seo.example.com}
     networks:
       - shared_network

@@ -7,24 +7,48 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 dotenv.config({ path: path.resolve(here, '../../../.env') })
 dotenv.config()
 
+function buildPostgresUrl(): string {
+  const url = new URL('postgresql://localhost')
+  url.hostname = process.env.POSTGRES_HOST ?? 'localhost'
+  url.port = process.env.POSTGRES_PORT ?? '5432'
+  url.username = process.env.POSTGRES_USER ?? 'seo'
+  url.password = process.env.POSTGRES_PASSWORD ?? 'seo'
+  url.pathname = `/${process.env.POSTGRES_DB ?? 'seo'}`
+  return url.toString()
+}
+
+function buildRedisUrl(): string {
+  const url = new URL('redis://localhost')
+  url.hostname = process.env.REDIS_HOST ?? 'localhost'
+  url.port = process.env.REDIS_PORT ?? '6379'
+  const password = process.env.REDIS_PASSWORD ?? ''
+  if (password) url.password = password
+  return url.toString()
+}
+
+function isParsableUrl(value: string): boolean {
+  try {
+    return Boolean(new URL(value))
+  } catch {
+    return false
+  }
+}
+
+/** Prefer discrete POSTGRES_* when POSTGRES_HOST is set (Docker). */
 function databaseUrl(): string {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL
-  const user = process.env.POSTGRES_USER ?? 'seo'
-  const password = process.env.POSTGRES_PASSWORD ?? 'seo'
-  const db = process.env.POSTGRES_DB ?? 'seo'
-  const host = process.env.POSTGRES_HOST ?? 'localhost'
-  const port = process.env.POSTGRES_PORT ?? '5432'
-  return `postgresql://${user}:${encodeURIComponent(password)}@${host}:${port}/${db}`
+  const explicit = process.env.DATABASE_URL?.trim()
+  if (process.env.POSTGRES_HOST || !explicit || !isParsableUrl(explicit)) {
+    return buildPostgresUrl()
+  }
+  return explicit
 }
 
 function redisUrl(): string {
-  if (process.env.REDIS_URL) return process.env.REDIS_URL
-  const password = process.env.REDIS_PASSWORD ?? ''
-  const host = process.env.REDIS_HOST ?? 'localhost'
-  const port = process.env.REDIS_PORT ?? '6379'
-  return password
-    ? `redis://:${encodeURIComponent(password)}@${host}:${port}`
-    : `redis://${host}:${port}`
+  const explicit = process.env.REDIS_URL?.trim()
+  if (process.env.REDIS_HOST || !explicit || !isParsableUrl(explicit)) {
+    return buildRedisUrl()
+  }
+  return explicit
 }
 
 const apiUrl = process.env.API_URL ?? 'http://localhost:3001'
