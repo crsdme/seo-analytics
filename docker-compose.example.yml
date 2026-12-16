@@ -3,7 +3,13 @@
 # Postgres / Redis / Traefik live in docker-compose.services.yml (/srv/services).
 #
 #   cp docker-compose.example.yml docker-compose.yml
-#   docker compose -f docker-compose.yml up -d --build
+#
+# Deploy on 2GB hosts — build one service at a time (like Remnants Jenkinsfile):
+#   docker compose stop || true
+#   COMPOSE_PARALLEL_LIMIT=1 docker compose build --pull api
+#   COMPOSE_PARALLEL_LIMIT=1 docker compose build --pull worker
+#   COMPOSE_PARALLEL_LIMIT=1 docker compose build --pull frontend
+#   docker compose up -d --no-build
 
 services:
   api:
