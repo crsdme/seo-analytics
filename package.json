@@ -9,9 +9,11 @@
     "frontend"
   ],
   "scripts": {
-    "docker:up": "docker compose up -d postgres redis",
-    "docker:down": "docker compose --profile full down",
-    "docker:full": "docker compose --profile full up --build",
+    "docker:network": "docker network create shared_network || exit 0",
+    "docker:up": "docker compose -f docker-compose.services.yml up -d postgres redis",
+    "docker:down": "docker compose -f docker-compose.services.yml down",
+    "docker:app": "docker compose -f docker-compose.yml up -d --build",
+    "docker:app:down": "docker compose -f docker-compose.yml down",
     "dev": "concurrently -n shared,api,worker,web -c blue,green,magenta,cyan \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/backend\" \"npm run dev -w @seo/worker\" \"npm run dev -w @seo/frontend\"",
     "dev:api": "concurrently -n shared,api,worker -c blue,green,magenta \"npm run dev -w @seo/shared\" \"npm run dev -w @seo/backend\" \"npm run dev -w @seo/worker\"",
     "build": "npm run build -w @seo/shared && npm run build -w @seo/backend && npm run build -w @seo/worker && npm run build -w @seo/frontend",

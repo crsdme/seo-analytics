@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import {
   formatTextBriefForCopy,
+  isBlankTextDocumentTitle,
+  resolveTextDocumentTitle,
   runTextCheck,
   successResponse,
   textBriefSchema,
@@ -295,6 +297,10 @@ export async function saveTextDocument(userId: string, payload: SaveTextDocument
   if (payload.editorPrefs !== undefined) patch.editorPrefs = payload.editorPrefs
   if (payload.sources !== undefined) patch.sources = payload.sources
 
+  const nextBody = payload.bodyMarkdown !== undefined ? payload.bodyMarkdown : doc.bodyMarkdown
+  const nextTitle = payload.title !== undefined ? payload.title : doc.title
+  patch.title = resolveTextDocumentTitle(nextTitle, nextBody)
+
   const updated = await textDocRepo.update(doc.id, patch)
   if (!updated) throw new NotFoundError('Text document not found')
 
@@ -441,7 +447,8 @@ export async function pushTextDocumentDrive(userId: string, payload: PushTextDoc
 
   const tzMarkdown = doc.tzMarkdown ?? ''
   const textMarkdown = doc.bodyMarkdown ?? ''
-  const docName = sanitizeTextDocumentName(doc.title || '')
+  const resolvedTitle = resolveTextDocumentTitle(doc.title, textMarkdown)
+  const docName = sanitizeTextDocumentName(resolvedTitle)
   let driveFileId = doc.driveFileId
   let url = doc.driveUrl
   let created = false
@@ -471,6 +478,7 @@ export async function pushTextDocumentDrive(userId: string, payload: PushTextDoc
   const updated = await textDocRepo.update(doc.id, {
     driveFileId,
     driveUrl: url,
+    ...(isBlankTextDocumentTitle(doc.title) ? { title: resolvedTitle } : {}),
     updatedAt: new Date(),
   })
 

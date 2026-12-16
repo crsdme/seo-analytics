@@ -1,0 +1,68 @@
+# App stack — copy to docker-compose.yml (gitignored).
+# Prod path example: /srv/apps/seo/docker-compose.yml
+# Postgres / Redis / Traefik live in docker-compose.services.yml (/srv/services).
+#
+#   cp docker-compose.example.yml docker-compose.yml
+#   docker compose -f docker-compose.yml up -d --build
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: seo-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      API_PORT: 3001
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://seo.example.com}
+    expose:
+      - "3001"
+    networks:
+      - shared_network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=shared_network"
+      - "traefik.http.routers.seo-api.rule=Host(`${API_HOST:-api.seo.example.com}`)"
+      - "traefik.http.routers.seo-api.entrypoints=websecure"
+      - "traefik.http.routers.seo-api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.seo-api.loadbalancer.server.port=3001"
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    container_name: seo-worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    networks:
+      - shared_network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-https://api.seo.example.com}
+    container_name: seo-frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - shared_network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=shared_network"
+      - "traefik.http.routers.seo-web.rule=Host(`${WEB_HOST:-seo.example.com}`)"
+      - "traefik.http.routers.seo-web.entrypoints=websecure"
+      - "traefik.http.routers.seo-web.tls.certresolver=letsencrypt"
+      - "traefik.http.services.seo-web.loadbalancer.server.port=80"
+
+networks:
+  shared_network:
+    external: true

@@ -15,3 +15,10 @@ drizzle/meta
 *.tsbuildinfo
 .vscode/*
 !.vscode/extensions.json
+
+# Local / prod compose (copy from *.example.yml)
+/docker-compose.yml
+/docker-compose.services.yml
+/postgres/data/
+/redis/data/
+/letsencrypt/

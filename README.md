@@ -13,10 +13,15 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/STAGES.md](docs/STAGE
 
 ```bash
 cp .env.example .env
-docker compose up -d postgres redis
+cp docker-compose.services.example.yml docker-compose.services.yml
+cp docker-compose.example.yml docker-compose.yml
+npm run docker:network
+npm run docker:up
 npm install
 npm run dev
 ```
+
+Compose files are gitignored (prod/local overrides). Templates: `docker-compose.services.example.yml` (Traefik/Postgres/Redis), `docker-compose.example.yml` (api/worker/frontend).
 
 При старте API сам создаёт таблицы (если нет) и сидит `admin` / `admin`. Миграции на этапе разработки не используем.
 

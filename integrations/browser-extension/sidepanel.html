@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SEO App — Page Live</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="header-top">
+          <div class="brand">SEO App · Live</div>
+          <div class="header-actions">
+            <button type="button" id="btn-theme" class="btn-icon" title="Toggle theme" aria-label="Toggle theme">
+              ◐
+            </button>
+            <button type="button" id="btn-refresh" class="btn-icon" title="Refresh" aria-label="Refresh">
+              ↻
+            </button>
+          </div>
+        </div>
+        <h1 id="page-path" class="path">—</h1>
+        <div class="meta-row">
+          <a id="page-url" class="url" href="#" target="_blank" rel="noreferrer">—</a>
+        </div>
+        <p id="scan-status" class="status muted">Open an http(s) page</p>
+      </header>
+
+      <nav class="tabs" id="tabs" aria-label="Sections">
+        <button type="button" class="tab active" data-tab="overview">Overview</button>
+        <button type="button" class="tab" data-tab="meta">Meta</button>
+        <button type="button" class="tab" data-tab="images">Images</button>
+        <button type="button" class="tab" data-tab="links">Links</button>
+        <button type="button" class="tab" data-tab="headings">Headings</button>
+        <button type="button" class="tab" data-tab="content">Content</button>
+        <button type="button" class="tab" data-tab="keywords">Keywords</button>
+      </nav>
+
+      <main>
+        <section id="tab-overview" class="panel active"></section>
+        <section id="tab-meta" class="panel"></section>
+        <section id="tab-images" class="panel"></section>
+        <section id="tab-links" class="panel"></section>
+        <section id="tab-headings" class="panel"></section>
+        <section id="tab-content" class="panel"></section>
+        <section id="tab-keywords" class="panel"></section>
+      </main>
+    </div>
+
+    <script src="parse.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

@@ -181,6 +181,34 @@ export function parseMarkdownStructure(markdown: string): { headings: MdHeading[
   return { headings, links }
 }
 
+/** First ATX `# Heading` in markdown, or null. */
+export function firstMarkdownH1(markdown: string): string | null {
+  const h1 = parseMarkdownStructure(markdown).headings.find(h => h.level === 1)
+  const text = h1?.text?.trim()
+  return text ? text.slice(0, 200) : null
+}
+
+const BLANK_TEXT_TITLES = new Set([
+  '',
+  'untitled',
+  'без названия',
+  'без назви',
+])
+
+export function isBlankTextDocumentTitle(title: string | null | undefined): boolean {
+  return BLANK_TEXT_TITLES.has((title ?? '').trim().toLowerCase())
+}
+
+/** Prefer explicit title; if blank/untitled, use first H1 from body. */
+export function resolveTextDocumentTitle(
+  title: string | null | undefined,
+  bodyMarkdown: string,
+): string {
+  const trimmed = (title ?? '').trim()
+  if (!isBlankTextDocumentTitle(trimmed)) return trimmed.slice(0, 200)
+  return firstMarkdownH1(bodyMarkdown) || trimmed || 'Untitled'
+}
+
 function volumeReport(zbp: number, brief: TextBriefPayload): TextCheckReport['volume'] {
   const vol = brief.volume
   if (!vol) {

@@ -6,7 +6,12 @@ import type {
   TextDocumentStatus,
   TextEditorPrefs,
 } from '@seo/shared'
-import { formatTextBriefForCopy } from '@seo/shared'
+import {
+  firstMarkdownH1,
+  formatTextBriefForCopy,
+  isBlankTextDocumentTitle,
+  resolveTextDocumentTitle,
+} from '@seo/shared'
 import {
   ArrowLeft,
   Check,
@@ -83,6 +88,34 @@ export function TextStudioEditorPage() {
   const [suggestions, setSuggestions] = useState<InternalLinkSuggestion[]>([])
   const hydrated = useRef<string | null>(null)
   const dragRef = useRef<{ startX: number; startW: number } | null>(null)
+  const dirtyRef = useRef(false)
+  const savingRef = useRef(false)
+  const draftRef = useRef({
+    title,
+    status,
+    brief,
+    tzMarkdown,
+    bodyMarkdown,
+    metaTitle,
+    metaDescription,
+    slug,
+    prefs,
+    sources,
+  })
+
+  draftRef.current = {
+    title,
+    status,
+    brief,
+    tzMarkdown,
+    bodyMarkdown,
+    metaTitle,
+    metaDescription,
+    slug,
+    prefs,
+    sources,
+  }
+  dirtyRef.current = dirty
 
   useEffect(() => {
     const doc = docQuery.data
@@ -131,6 +164,68 @@ export function TextStudioEditorPage() {
   }, [docQuery.data, params, checkMut])
 
   const activeMarkdown = pane === 'tz' ? tzMarkdown : bodyMarkdown
+  const titlePlaceholder = firstMarkdownH1(bodyMarkdown) || t('page.textStudio.untitled')
+  const displayTitle = isBlankTextDocumentTitle(title) ? '' : title
+
+  function draftKey(draft: typeof draftRef.current) {
+    return JSON.stringify(draft)
+  }
+
+  async function persist(opts: { createRevision: boolean; silent?: boolean }) {
+    if (!id || savingRef.current) return false
+    const snap = { ...draftRef.current }
+    const resolvedTitle = resolveTextDocumentTitle(snap.title, snap.bodyMarkdown)
+    const savedKey = draftKey({ ...snap, title: resolvedTitle })
+    savingRef.current = true
+    try {
+      await saveMut.mutateAsync({
+        id,
+        title: resolvedTitle,
+        status: snap.status,
+        brief: snap.brief,
+        tzMarkdown: snap.tzMarkdown,
+        bodyMarkdown: snap.bodyMarkdown,
+        metaTitle: snap.metaTitle,
+        metaDescription: snap.metaDescription,
+        slug: snap.slug,
+        editorPrefs: snap.prefs,
+        sources: snap.sources,
+        createRevision: opts.createRevision,
+      })
+      if (isBlankTextDocumentTitle(draftRef.current.title)) {
+        setTitle(resolvedTitle)
+      }
+      const now = draftRef.current
+      const nowKey = draftKey({
+        ...now,
+        title: resolveTextDocumentTitle(now.title, now.bodyMarkdown),
+      })
+      // Clear dirty only if the editor still matches what we saved.
+      if (nowKey === savedKey) {
+        setDirty(false)
+        dirtyRef.current = false
+        setSavedFlash(true)
+        window.setTimeout(() => setSavedFlash(false), 1500)
+      }
+      if (!opts.silent) toast.success(t('page.textStudio.saved'))
+      return true
+    }
+    catch {
+      if (!opts.silent) toast.error(t('toast.error'))
+      return false
+    }
+    finally {
+      savingRef.current = false
+      // If edits landed during save, queue another quiet autosave.
+      if (opts.silent && dirtyRef.current) {
+        window.setTimeout(() => {
+          if (dirtyRef.current && !savingRef.current) {
+            void persist({ createRevision: false, silent: true })
+          }
+        }, 800)
+      }
+    }
+  }
 
   async function runCheck() {
     try {
@@ -154,31 +249,41 @@ export function TextStudioEditorPage() {
   }
 
   async function onSave() {
-    if (!id) return
-    try {
-      await saveMut.mutateAsync({
-        id,
-        title,
-        status,
-        brief,
-        tzMarkdown,
-        bodyMarkdown,
-        metaTitle,
-        metaDescription,
-        slug,
-        editorPrefs: prefs,
-        sources,
-        createRevision: true,
-      })
-      setDirty(false)
-      setSavedFlash(true)
-      window.setTimeout(() => setSavedFlash(false), 1500)
-      toast.success(t('page.textStudio.saved'))
-    }
-    catch {
-      toast.error(t('toast.error'))
-    }
+    await persist({ createRevision: true, silent: false })
   }
+
+  // Debounced autosave (no revision spam).
+  useEffect(() => {
+    if (!dirty || !id) return
+    const timer = window.setTimeout(() => {
+      void persist({ createRevision: false, silent: true })
+    }, 2000)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on draft edits via dirty + fields
+  }, [
+    dirty,
+    id,
+    title,
+    status,
+    brief,
+    tzMarkdown,
+    bodyMarkdown,
+    metaTitle,
+    metaDescription,
+    slug,
+    prefs,
+    sources,
+  ])
+
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [])
 
   async function onCopyTz() {
     const text = tzMarkdown.trim() || buildCopyPayload(brief)
@@ -234,7 +339,7 @@ export function TextStudioEditorPage() {
   return (
     <>
       <Helmet>
-        <title>{title || t('page.textStudio.title')}</title>
+        <title>{resolveTextDocumentTitle(title, bodyMarkdown) || t('page.textStudio.title')}</title>
       </Helmet>
       <div className="fixed inset-0 z-10 flex flex-col bg-background">
         <div className="hidden border-b px-3 py-2 2xl:block">
@@ -243,8 +348,9 @@ export function TextStudioEditorPage() {
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <input
-              className="w-[180px] truncate bg-transparent text-sm font-medium outline-none"
-              value={title}
+              className="w-[180px] truncate bg-transparent text-sm font-medium outline-none placeholder:text-muted-foreground"
+              value={displayTitle}
+              placeholder={titlePlaceholder}
               onChange={(e) => {
                 setTitle(e.target.value)
                 setDirty(true)
@@ -446,8 +552,9 @@ export function TextStudioEditorPage() {
             <ArrowLeft />
           </Button>
           <input
-            className="min-w-0 flex-1 bg-transparent text-base font-medium outline-none"
-            value={title}
+            className="min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-muted-foreground"
+            value={displayTitle}
+            placeholder={titlePlaceholder}
             onChange={(e) => {
               setTitle(e.target.value)
               setDirty(true)
