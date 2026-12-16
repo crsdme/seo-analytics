@@ -2,8 +2,13 @@ import { sql } from 'drizzle-orm'
 import { ALL_PERMISSIONS } from '@seo/shared'
 import { db } from './client.js'
 
-/** Dev bootstrap: create schema objects if missing. No migration history. */
+/**
+ * Bootstrap schema on API start (CREATE IF NOT EXISTS + legacy ALTERs).
+ * No separate migration runner — keep CREATE before any ALTER on that table.
+ */
 export async function ensureSchema() {
+  await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pgcrypto`)
+
   await db.execute(sql`
     DO $$ BEGIN
       CREATE TYPE check_interval AS ENUM ('hourly', 'daily', 'weekly', 'manual');
@@ -220,17 +225,6 @@ export async function ensureSchema() {
 
   await db.execute(sql`
     DO $$ BEGIN
-      IF NOT EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_name = 'link_categories' AND column_name = 'color'
-      ) THEN
-        ALTER TABLE link_categories ADD COLUMN color text DEFAULT '#64748b' NOT NULL;
-      END IF;
-    END $$
-  `)
-
-  await db.execute(sql`
-    DO $$ BEGIN
       CREATE UNIQUE INDEX IF NOT EXISTS projects_owner_domain_unique
         ON projects (owner_id, domain);
     EXCEPTION WHEN others THEN NULL;
@@ -242,9 +236,25 @@ export async function ensureSchema() {
       id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
       project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       name text NOT NULL,
+      color text DEFAULT '#64748b' NOT NULL,
       created_at timestamptz DEFAULT now() NOT NULL,
       updated_at timestamptz DEFAULT now() NOT NULL
     )
+  `)
+
+  // legacy: add color if table existed before the column was introduced
+  await db.execute(sql`
+    DO $$ BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'link_categories'
+      ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'link_categories' AND column_name = 'color'
+      ) THEN
+        ALTER TABLE link_categories ADD COLUMN color text DEFAULT '#64748b' NOT NULL;
+      END IF;
+    END $$
   `)
 
   await db.execute(sql`
