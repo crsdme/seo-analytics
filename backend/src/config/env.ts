@@ -1,3 +1,4 @@
+import { logConnectionTargets, resolveConnections } from '@seo/shared'
 import dotenv from 'dotenv'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,49 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 dotenv.config({ path: path.resolve(here, '../../../.env') })
 dotenv.config()
 
-function buildPostgresUrl(): string {
-  const url = new URL('postgresql://localhost')
-  url.hostname = process.env.POSTGRES_HOST ?? 'localhost'
-  url.port = process.env.POSTGRES_PORT ?? '5432'
-  url.username = process.env.POSTGRES_USER ?? 'seo'
-  url.password = process.env.POSTGRES_PASSWORD ?? 'seo'
-  url.pathname = `/${process.env.POSTGRES_DB ?? 'seo'}`
-  return url.toString()
-}
-
-function buildRedisUrl(): string {
-  const url = new URL('redis://localhost')
-  url.hostname = process.env.REDIS_HOST ?? 'localhost'
-  url.port = process.env.REDIS_PORT ?? '6379'
-  const password = process.env.REDIS_PASSWORD ?? ''
-  if (password) url.password = password
-  return url.toString()
-}
-
-function isParsableUrl(value: string): boolean {
-  try {
-    return Boolean(new URL(value))
-  } catch {
-    return false
-  }
-}
-
-/** Prefer discrete POSTGRES_* when POSTGRES_HOST is set (Docker). */
-function databaseUrl(): string {
-  const explicit = process.env.DATABASE_URL?.trim()
-  if (process.env.POSTGRES_HOST || !explicit || !isParsableUrl(explicit)) {
-    return buildPostgresUrl()
-  }
-  return explicit
-}
-
-function redisUrl(): string {
-  const explicit = process.env.REDIS_URL?.trim()
-  if (process.env.REDIS_HOST || !explicit || !isParsableUrl(explicit)) {
-    return buildRedisUrl()
-  }
-  return explicit
-}
+const connections = resolveConnections(process.env)
+logConnectionTargets(connections, 'api')
 
 const apiUrl = process.env.API_URL ?? 'http://localhost:3001'
 const appUrl =
@@ -81,8 +41,8 @@ const envSchema = z.object({
 })
 
 export const env = envSchema.parse({
-  DATABASE_URL: databaseUrl(),
-  REDIS_URL: redisUrl(),
+  DATABASE_URL: connections.databaseUrl,
+  REDIS_URL: connections.redisUrl,
   API_PORT: process.env.API_PORT,
   API_URL: apiUrl,
   APP_URL: appUrl,

@@ -26,6 +26,8 @@ RUN rm -rf node_modules \
 FROM node:20-slim
 WORKDIR /app
 ENV NODE_ENV=production
+ENV POSTGRES_HOST=postgres
+ENV REDIS_HOST=redis
 
 COPY package.json ./
 COPY packages/shared/package.json ./packages/shared/

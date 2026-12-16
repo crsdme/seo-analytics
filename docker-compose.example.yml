@@ -20,7 +20,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      # Build DATABASE_URL / REDIS_URL inside the app (avoids compose URL interpolation bugs)
+      # Hosts also baked into Dockerfile; override here only for unusual setups
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
       APP_URL: ${APP_URL:-https://seo.example.com}

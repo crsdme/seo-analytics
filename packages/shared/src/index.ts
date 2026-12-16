@@ -31,4 +31,5 @@ export * from './lib/keyword-import.js'
 export * from './lib/parse-ref.js'
 export * from './lib/parse-reference.js'
 export * from './lib/text-check.js'
+export * from './lib/connections.js'
 
