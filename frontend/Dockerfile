@@ -1,7 +1,7 @@
 FROM node:20 AS builder
 WORKDIR /app
 
-ENV NODE_OPTIONS=--max-old-space-size=1536
+ENV DOCKER_BUILD=1
 
 COPY package.json package-lock.json ./
 COPY tsconfig.base.json ./
@@ -18,7 +18,7 @@ COPY frontend ./frontend
 ARG VITE_API_URL=http://localhost:3001
 ENV VITE_API_URL=$VITE_API_URL
 
-RUN npm run build -w @seo/shared && npm run build -w @seo/frontend
+RUN npm run build -w @seo/shared && npm run build:docker -w @seo/frontend
 
 # Pin mainline minor; avoid stale host cache of floating nginx:alpine
 FROM nginx:1.31-alpine

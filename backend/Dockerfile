@@ -1,8 +1,8 @@
 FROM node:20 AS builder
 WORKDIR /app
 
-# Keep heap bounded on 2GB hosts (tsc)
-ENV NODE_OPTIONS=--max-old-space-size=1536
+# Emit-only builds stay well under 2GB; do not cap heap at 1536 (that caused OOM).
+ENV DOCKER_BUILD=1
 
 COPY package.json package-lock.json ./
 COPY tsconfig.base.json ./
@@ -17,7 +17,7 @@ RUN npm ci -w @seo/shared -w @seo/backend
 COPY packages/shared ./packages/shared
 COPY backend ./backend
 
-RUN npm run build -w @seo/shared && npm run build -w @seo/backend
+RUN npm run build -w @seo/shared && npm run build:docker -w @seo/backend
 
 # Bare `npm prune --omit=dev` reinstalls ALL workspaces (incl. React) — use -w
 RUN rm -rf node_modules \

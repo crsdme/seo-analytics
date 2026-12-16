@@ -1,7 +1,7 @@
 FROM node:20 AS builder
 WORKDIR /app
 
-ENV NODE_OPTIONS=--max-old-space-size=1536
+ENV DOCKER_BUILD=1
 
 COPY package.json package-lock.json ./
 COPY tsconfig.base.json ./
@@ -15,7 +15,7 @@ RUN npm ci -w @seo/shared -w @seo/worker
 COPY packages/shared ./packages/shared
 COPY worker ./worker
 
-RUN npm run build -w @seo/shared && npm run build -w @seo/worker
+RUN npm run build -w @seo/shared && npm run build:docker -w @seo/worker
 
 RUN rm -rf node_modules \
   && npm ci --omit=dev -w @seo/shared -w @seo/worker
