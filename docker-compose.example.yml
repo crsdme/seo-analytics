@@ -22,8 +22,8 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-      API_PORT: 3001
-      CORS_ORIGIN: ${CORS_ORIGIN:-https://seo.example.com}
+      APP_URL: ${APP_URL:-https://seo.example.com}
+      API_URL: ${API_URL:-https://api.seo.example.com}
     expose:
       - "3001"
     networks:
@@ -46,6 +46,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      API_URL: ${API_URL:-https://api.seo.example.com}
     networks:
       - shared_network
 
@@ -54,7 +55,7 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-https://api.seo.example.com}
+        VITE_API_URL: ${API_URL:-https://api.seo.example.com}
     container_name: seo-frontend
     restart: unless-stopped
     expose:

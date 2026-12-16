@@ -21,7 +21,9 @@ npm install
 npm run dev
 ```
 
-Compose files are gitignored (prod/local overrides). Templates: `docker-compose.services.example.yml` (Traefik/Postgres/Redis), `docker-compose.example.yml` (api/worker/frontend).
+`.env` — короткий: infra + `APP_URL`/`API_URL` + JWT (+ Google по желанию). Остальное с дефолтами или выводится само.
+
+Compose files are gitignored. Templates: `docker-compose.services.example.yml`, `docker-compose.example.yml`.
 
 При старте API сам создаёт таблицы (если нет) и сидит `admin` / `admin`. Миграции на этапе разработки не используем.
 

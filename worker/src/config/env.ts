@@ -7,10 +7,31 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 dotenv.config({ path: path.resolve(here, '../../../.env') })
 dotenv.config()
 
+function databaseUrl(): string {
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL
+  const user = process.env.POSTGRES_USER ?? 'seo'
+  const password = process.env.POSTGRES_PASSWORD ?? 'seo'
+  const db = process.env.POSTGRES_DB ?? 'seo'
+  const host = process.env.POSTGRES_HOST ?? 'localhost'
+  const port = process.env.POSTGRES_PORT ?? '5432'
+  return `postgresql://${user}:${encodeURIComponent(password)}@${host}:${port}/${db}`
+}
+
+function redisUrl(): string {
+  if (process.env.REDIS_URL) return process.env.REDIS_URL
+  const password = process.env.REDIS_PASSWORD ?? ''
+  const host = process.env.REDIS_HOST ?? 'localhost'
+  const port = process.env.REDIS_PORT ?? '6379'
+  return password
+    ? `redis://:${encodeURIComponent(password)}@${host}:${port}`
+    : `redis://${host}:${port}`
+}
+
+const apiUrl = process.env.API_URL ?? 'http://localhost:3001'
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+  REDIS_URL: z.string().min(1),
   LINK_CHECK_CONCURRENCY: z.coerce.number().int().min(1).default(5),
   LINK_CHECK_DOMAIN_MAX: z.coerce.number().int().min(1).default(1),
   LINK_CHECK_DOMAIN_DURATION_MS: z.coerce.number().int().min(100).default(3000),
@@ -21,8 +42,8 @@ const envSchema = z.object({
   SCHEDULER_INTERVAL_MS: z.coerce.number().int().default(60000),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
-  GOOGLE_REDIRECT_URI: z.string().default('http://localhost:3001/api/integrations/google/callback'),
-  TOKEN_ENCRYPTION_KEY: z.string().min(16).default('dev-token-encryption-key-32b'),
+  GOOGLE_REDIRECT_URI: z.string().min(1),
+  TOKEN_ENCRYPTION_KEY: z.string().min(16),
   INDEX_CHECK_PROVIDER: z.string().default('serp-html'),
   INDEX_CHECK_DELAY_MS: z.coerce.number().int().min(0).default(4000),
   INDEX_CHECK_JITTER_MS: z.coerce.number().int().min(0).default(2000),
@@ -36,8 +57,8 @@ const envSchema = z.object({
 })
 
 export const env = envSchema.parse({
-  DATABASE_URL: process.env.DATABASE_URL,
-  REDIS_URL: process.env.REDIS_URL,
+  DATABASE_URL: databaseUrl(),
+  REDIS_URL: redisUrl(),
   LINK_CHECK_CONCURRENCY: process.env.LINK_CHECK_CONCURRENCY,
   LINK_CHECK_DOMAIN_MAX: process.env.LINK_CHECK_DOMAIN_MAX,
   LINK_CHECK_DOMAIN_DURATION_MS: process.env.LINK_CHECK_DOMAIN_DURATION_MS,
@@ -46,8 +67,12 @@ export const env = envSchema.parse({
   SCHEDULER_INTERVAL_MS: process.env.SCHEDULER_INTERVAL_MS,
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-  GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI,
-  TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY ?? process.env.JWT_ACCESS_SECRET ?? 'dev-token-encryption-key-32b',
+  GOOGLE_REDIRECT_URI:
+    process.env.GOOGLE_REDIRECT_URI ?? `${apiUrl.replace(/\/$/, '')}/api/integrations/google/callback`,
+  TOKEN_ENCRYPTION_KEY:
+    process.env.TOKEN_ENCRYPTION_KEY ??
+    process.env.JWT_ACCESS_SECRET ??
+    'dev-token-encryption-key-32b',
   INDEX_CHECK_PROVIDER: process.env.INDEX_CHECK_PROVIDER,
   INDEX_CHECK_DELAY_MS: process.env.INDEX_CHECK_DELAY_MS,
   INDEX_CHECK_JITTER_MS: process.env.INDEX_CHECK_JITTER_MS,

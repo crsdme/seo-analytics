@@ -4,7 +4,7 @@
 
 Postgres + Redis в Docker. API / worker / frontend — локально через `npm run` (hot reload, без rebuild контейнеров).
 
-`.env` уже указывает на `localhost` (`DATABASE_URL`, `REDIS_URL`, `VITE_API_URL`).
+`.env` — `APP_URL` / `API_URL` на localhost; `DATABASE_URL` / `REDIS_URL` собираются из `POSTGRES_*` / `REDIS_PASSWORD`.
 
 1. `cp .env.example .env` (если ещё нет)
 2. `cp docker-compose.services.example.yml docker-compose.services.yml` и `cp docker-compose.example.yml docker-compose.yml` (если ещё нет)
