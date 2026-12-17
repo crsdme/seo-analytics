@@ -149,6 +149,7 @@ async function refreshSession() {
 }
 
 async function logout() {
+  projectsCache = null
   await saveAuth({ accessToken: null, refreshToken: null, user: null })
 }
 
@@ -240,15 +241,53 @@ async function findSitePageByUrl(rawUrl) {
   return apiFetch(`/api/site-pages/one?id=${encodeURIComponent(match.id)}`)
 }
 
-async function getProjects() {
+let projectsCache = null
+
+async function getProjects({ force = false } = {}) {
+  if (!force && Array.isArray(projectsCache)) return projectsCache
   const data = await apiFetch('/api/projects/get?limit=100')
-  return Array.isArray(data?.items) ? data.items : []
+  projectsCache = Array.isArray(data?.items) ? data.items : []
+  return projectsCache
+}
+
+function normalizeHost(raw) {
+  const str = String(raw ?? '').trim().toLowerCase()
+  if (!str) return ''
+  try {
+    const u = new URL(/^https?:\/\//.test(str) ? str : `https://${str}`)
+    return u.hostname.replace(/^www\./, '')
+  }
+  catch {
+    return str.replace(/^www\./, '').split('/')[0]
+  }
+}
+
+async function findProjectByUrl(rawUrl) {
+  if (!isConnected() || !rawUrl) return null
+  const host = normalizeHost(rawUrl)
+  if (!host) return null
+  const projects = await getProjects()
+  return projects.find(p => normalizeHost(p.domain) === host) || null
 }
 
 async function createSitePage(projectId, url) {
   return apiFetch('/api/site-pages/create', {
     method: 'POST',
     body: JSON.stringify({ projectId, url }),
+  })
+}
+
+async function addPageKeyword(sitePageId, keyword) {
+  return apiFetch('/api/site-pages/keywords/create', {
+    method: 'POST',
+    body: JSON.stringify({ sitePageId, keyword }),
+  })
+}
+
+async function removePageKeyword(id) {
+  return apiFetch('/api/site-pages/keywords/remove', {
+    method: 'POST',
+    body: JSON.stringify({ ids: [id] }),
   })
 }
 
@@ -264,5 +303,8 @@ window.seoApi = {
   apiFetch,
   findSitePageByUrl,
   getProjects,
+  findProjectByUrl,
   createSitePage,
+  addPageKeyword,
+  removePageKeyword,
 }

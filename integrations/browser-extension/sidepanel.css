@@ -1509,3 +1509,72 @@ tbody tr:hover {
   font-size: 12px;
 }
 
+.kw-app-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.kw-app-add input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+}
+
+.kw-app-add input:focus {
+  outline: none;
+  border-color: var(--ring);
+}
+
+.kw-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.kw-del {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  line-height: 1;
+  font-size: 13px;
+}
+
+.kw-del:hover {
+  background: var(--err-bg);
+  color: var(--err-fg);
+}
+
+.kw-local-details {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 8px 10px;
+}
+
+.kw-local-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  list-style: none;
+}
+
+.kw-local-details[open] summary {
+  margin-bottom: 8px;
+}
+

@@ -55,9 +55,9 @@ const appSync = {
   url: null,
   status: 'idle',
   page: null,
+  matchedProject: null,
+  adding: false,
   error: null,
-  addingProject: false,
-  projects: null,
 }
 let appSyncSeq = 0
 
@@ -88,8 +88,9 @@ function resetAppSync() {
   appSync.url = null
   appSync.status = 'idle'
   appSync.page = null
+  appSync.matchedProject = null
+  appSync.adding = false
   appSync.error = null
-  appSync.addingProject = false
 }
 
 async function syncAppPage(url, { force = false } = {}) {
@@ -103,24 +104,34 @@ async function syncAppPage(url, { force = false } = {}) {
   const seq = ++appSyncSeq
   appSync.url = url
   appSync.status = 'loading'
+  appSync.matchedProject = null
+  appSync.adding = false
   appSync.error = null
-  appSync.addingProject = false
   renderOverview()
   renderMeta()
   try {
     const page = await window.seoApi.findSitePageByUrl(url)
     if (seq !== appSyncSeq) return
     appSync.page = page
-    appSync.status = page ? 'matched' : 'not_found'
+    if (page) {
+      appSync.status = 'matched'
+    }
+    else {
+      appSync.matchedProject = await window.seoApi.findProjectByUrl(url)
+      if (seq !== appSyncSeq) return
+      appSync.status = 'not_found'
+    }
   }
   catch (err) {
     if (seq !== appSyncSeq) return
     appSync.page = null
+    appSync.matchedProject = null
     appSync.status = 'error'
     appSync.error = err instanceof Error ? err.message : String(err)
   }
   renderOverview()
   renderMeta()
+  renderKeywords()
 }
 
 function systemPrefersDark() {
@@ -236,12 +247,43 @@ function keywordChecks(data) {
   const title = data?.title || ''
   const h1 = data?.h1 || ''
   const body = data?.textExcerpt || ''
-  return keywords.map((phrase) => ({
-    phrase,
-    inTitle: phraseIn(title, phrase),
-    inH1: phraseIn(h1, phrase),
-    inBody: phraseIn(body, phrase),
-  }))
+  const appKeywords = Array.isArray(appSync.page?.keywords) ? appSync.page.keywords : []
+  const seen = new Set()
+  const rows = []
+
+  for (const kw of appKeywords) {
+    const phrase = String(kw.phrase ?? '').trim()
+    if (!phrase) continue
+    const key = phrase.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push({
+      id: kw.id,
+      phrase,
+      source: 'app',
+      inTitle: phraseIn(title, phrase),
+      inH1: phraseIn(h1, phrase),
+      inBody: phraseIn(body, phrase),
+    })
+  }
+
+  for (const raw of keywords) {
+    const phrase = String(raw ?? '').trim()
+    if (!phrase) continue
+    const key = phrase.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push({
+      id: null,
+      phrase,
+      source: 'local',
+      inTitle: phraseIn(title, phrase),
+      inH1: phraseIn(h1, phrase),
+      inBody: phraseIn(body, phrase),
+    })
+  }
+
+  return rows
 }
 
 function renderHeader() {
@@ -288,26 +330,18 @@ function renderAppBar(metaCmp) {
     `
   }
 
-  if (appSync.status === 'not_found') {
-    if (appSync.addingProject) {
-      const projects = appSync.projects || []
-      return `
-        <form id="inline-add-page" class="inline-add">
-          <select id="inline-project-select" required ${projects.length ? '' : 'disabled'}>
-            ${projects.length
-              ? projects.map(pr => `<option value="${escapeHtml(pr.id)}">${escapeHtml(pr.name || pr.domain)}</option>`).join('')
-              : '<option value="">No projects</option>'}
-          </select>
-          <button type="submit" class="btn btn-sm" ${projects.length ? '' : 'disabled'}>Add</button>
-          <button type="button" id="btn-cancel-add-page" class="btn btn-sm">Cancel</button>
-        </form>
-      `
-    }
+  if (appSync.status === 'not_found' && appSync.matchedProject) {
+    const pr = appSync.matchedProject
     return `
       <div class="app-bar">
-        <div class="app-bar-info"><span class="muted">Not in SEO App</span></div>
+        <div class="app-bar-info">
+          <span class="app-bar-project">${escapeHtml(pr.name || pr.domain)}</span>
+          <span class="mini-pill">Not tracked</span>
+        </div>
         <div class="app-bar-actions">
-          <button type="button" id="btn-open-add-page" class="mini-pill clickable">+ Add to project</button>
+          <button type="button" id="btn-quick-add-page" class="mini-pill clickable" ${appSync.adding ? 'disabled' : ''}>
+            ${appSync.adding ? 'Adding…' : '+ Add page'}
+          </button>
         </div>
       </div>
     `
@@ -347,10 +381,10 @@ function renderOverview() {
   const metaCmp = getMetaComparison(pageData, appSync.page)
   const checks = keywordChecks(pageData)
   const present = checks.filter(c => c.inTitle || c.inH1 || c.inBody).length
-  const kwTone = keywords.length === 0 ? 'muted' : present > 0 ? 'ok' : 'warn'
-  const kwValue = keywords.length === 0
-    ? 'No local phrases'
-    : `${present}/${keywords.length} on page`
+  const kwTone = checks.length === 0 ? 'muted' : present > 0 ? 'ok' : 'warn'
+  const kwValue = checks.length === 0
+    ? 'No phrases'
+    : `${present}/${checks.length} on page`
 
   const titleTone = !pageData.title ? 'warn' : metaCmp.title === 'unmatch' ? 'warn' : 'ok'
   const titleChipVal = !pageData.title ? 'Missing' : metaCmp.title === 'unmatch' ? 'Unmatch' : 'OK'
@@ -435,7 +469,7 @@ function renderOverview() {
         ${infoCard('External links', String(links?.external ?? 0))}
         ${infoCard('Images with ALT', String(images?.withAlt ?? 0))}
         ${infoCard('Images without ALT', String(images?.withoutAlt ?? 0))}
-        ${infoCard('Keywords (local)', String(keywords.length))}
+        ${infoCard('Keywords', String(checks.length))}
         ${infoCard('Scanned at', pageData.scannedAt ? new Date(pageData.scannedAt).toLocaleString() : '—')}
       </div>
     </div>
@@ -457,34 +491,18 @@ function renderOverview() {
     }
   })
 
-  root.querySelector('#btn-open-add-page')?.addEventListener('click', async () => {
-    appSync.addingProject = true
-    if (!appSync.projects) {
-      try {
-        appSync.projects = await window.seoApi.getProjects()
-      }
-      catch {
-        appSync.projects = []
-      }
-    }
+  root.querySelector('#btn-quick-add-page')?.addEventListener('click', async () => {
+    const projectId = appSync.matchedProject?.id
+    if (!projectId || !pageData?.url || appSync.adding) return
+    appSync.adding = true
     renderOverview()
-  })
-
-  root.querySelector('#btn-cancel-add-page')?.addEventListener('click', () => {
-    appSync.addingProject = false
-    renderOverview()
-  })
-
-  root.querySelector('#inline-add-page')?.addEventListener('submit', async (event) => {
-    event.preventDefault()
-    const projectId = root.querySelector('#inline-project-select')?.value
-    if (!projectId || !pageData?.url) return
     try {
       await window.seoApi.createSitePage(projectId, pageData.url)
-      appSync.addingProject = false
       await syncAppPage(pageData.url, { force: true })
     }
     catch (err) {
+      appSync.adding = false
+      renderOverview()
       setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error')
     }
   })
@@ -933,14 +951,19 @@ function renderSchema() {
 
 function renderKeywords() {
   const root = document.getElementById('tab-keywords')
-  const checks = pageData ? keywordChecks(pageData) : keywords.map(phrase => ({
-    phrase,
-    inTitle: false,
-    inH1: false,
-    inBody: false,
-  }))
+  const isMatched = appSync.status === 'matched' && Boolean(appSync.page)
+  const checks = keywordChecks(pageData)
 
-  root.innerHTML = `
+  const appAddForm = isMatched
+    ? `
+      <form id="kw-app-form" class="kw-app-add">
+        <input id="kw-app-input" type="text" placeholder="Add keyword to SEO App…" autocomplete="off" />
+        <button type="submit" id="kw-app-submit" class="btn btn-primary btn-sm">+ Add</button>
+      </form>
+    `
+    : ''
+
+  const localFormInner = `
     <div class="kw-form">
       <label class="section-title" for="kw-input">Local phrases (one per line)</label>
       <textarea id="kw-input" placeholder="buy headphones&#10;free shipping">${escapeHtml(keywords.join('\n'))}</textarea>
@@ -950,35 +973,94 @@ function renderKeywords() {
         <span class="muted">${keywords.length} phrases · stored locally</span>
       </div>
     </div>
-    ${!pageData
-      ? emptyState('Open a page to see Title / H1 / Body presence')
-      : checks.length === 0
-        ? emptyState('Add phrases above', 'tag')
-        : `
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Keyword</th>
-                  <th>Title</th>
-                  <th>H1</th>
-                  <th>Body</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${checks.map(c => `
-                  <tr>
-                    <td>${escapeHtml(c.phrase)}</td>
-                    <td>${c.inTitle ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
-                    <td>${c.inH1 ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
-                    <td>${c.inBody ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        `}
   `
+
+  const tableHtml = !pageData
+    ? emptyState('Open a page to see Title / H1 / Body presence')
+    : checks.length === 0
+      ? emptyState(isMatched ? 'No keywords yet — add one above' : 'Add phrases above', 'tag')
+      : `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Keyword</th>
+                <th>Title</th>
+                <th>H1</th>
+                <th>Body</th>
+                ${isMatched ? '<th></th>' : ''}
+              </tr>
+            </thead>
+            <tbody>
+              ${checks.map(c => `
+                <tr>
+                  <td>
+                    <div class="kw-cell">
+                      <span>${escapeHtml(c.phrase)}</span>
+                      ${isMatched ? `<span class="mini-pill${c.source === 'app' ? ' is-ok' : ''}">${c.source === 'app' ? 'App' : 'Local'}</span>` : ''}
+                    </div>
+                  </td>
+                  <td>${c.inTitle ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                  <td>${c.inH1 ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                  <td>${c.inBody ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                  ${isMatched
+                    ? `<td>${c.source === 'app' && c.id ? `<button type="button" class="kw-del" data-del-kw="${escapeHtml(c.id)}" title="Remove from SEO App">×</button>` : ''}</td>`
+                    : ''}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `
+
+  root.innerHTML = isMatched
+    ? `
+      ${appAddForm}
+      ${tableHtml}
+      <details class="kw-local-details">
+        <summary>Local phrases (${keywords.length})</summary>
+        ${localFormInner}
+      </details>
+    `
+    : `
+      ${localFormInner}
+      ${tableHtml}
+    `
+
+  root.querySelector('#kw-app-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const input = root.querySelector('#kw-app-input')
+    const submit = root.querySelector('#kw-app-submit')
+    const phrase = input?.value?.trim()
+    if (!phrase || !appSync.page?.id) return
+    submit.disabled = true
+    try {
+      await window.seoApi.addPageKeyword(appSync.page.id, phrase)
+      input.value = ''
+      await syncAppPage(pageData.url, { force: true })
+      setStatus(`Added keyword "${phrase}"`, 'ok')
+    }
+    catch (err) {
+      setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error')
+      submit.disabled = false
+    }
+  })
+
+  root.querySelectorAll('[data-del-kw]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-del-kw')
+      if (!id) return
+      btn.disabled = true
+      try {
+        await window.seoApi.removePageKeyword(id)
+        await syncAppPage(pageData.url, { force: true })
+      }
+      catch (err) {
+        setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error')
+        btn.disabled = false
+      }
+    })
+  })
 
   document.getElementById('kw-save')?.addEventListener('click', async () => {
     const raw = /** @type {HTMLTextAreaElement} */ (document.getElementById('kw-input')).value
