@@ -198,6 +198,60 @@ async function verifySession() {
   }
 }
 
+function normalizePageUrl(raw) {
+  try {
+    const u = new URL(raw)
+    u.hash = ''
+    let pathname = u.pathname.replace(/\/+$/, '') || '/'
+    return `${u.origin.toLowerCase()}${pathname}${u.search}`
+  }
+  catch {
+    return String(raw ?? '').trim().replace(/\/+$/, '')
+  }
+}
+
+async function findSitePageByUrl(rawUrl) {
+  if (!isConnected() || !rawUrl) return null
+  const target = normalizePageUrl(rawUrl)
+  let search = rawUrl
+  try {
+    const u = new URL(rawUrl)
+    search = `${u.origin}${u.pathname.replace(/\/+$/, '') || '/'}`
+  }
+  catch {
+    // keep rawUrl
+  }
+
+  const list = await apiFetch(`/api/site-pages/get?search=${encodeURIComponent(search)}&limit=10&archived=all`)
+  const items = Array.isArray(list?.items) ? list.items : []
+  const match = items.find(item => normalizePageUrl(item.url) === target)
+    || items.find((item) => {
+      try {
+        const a = new URL(item.url)
+        const b = new URL(rawUrl)
+        return a.origin.toLowerCase() === b.origin.toLowerCase()
+          && (a.pathname.replace(/\/+$/, '') || '/') === (b.pathname.replace(/\/+$/, '') || '/')
+      }
+      catch {
+        return false
+      }
+    })
+  if (!match?.id) return null
+  return apiFetch(`/api/site-pages/one?id=${encodeURIComponent(match.id)}`)
+}
+
+async function getProjects() {
+  const data = await apiFetch('/api/projects/get?limit=100')
+  return Array.isArray(data?.items) ? data.items : []
+}
+
+async function createSitePage(projectId, url) {
+  return apiFetch('/api/site-pages/create', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, url }),
+  })
+}
+
 window.seoApi = {
   DEFAULT_BASE_URL,
   loadAuth,
@@ -208,4 +262,7 @@ window.seoApi = {
   refreshSession,
   verifySession,
   apiFetch,
+  findSitePageByUrl,
+  getProjects,
+  createSitePage,
 }

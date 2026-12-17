@@ -40,6 +40,89 @@ let settingsOpen = false
 let authBusy = false
 let authError = ''
 
+/**
+ * Synced SEO App data for the currently scanned URL.
+ * @type {{
+ *   url: string | null,
+ *   status: 'idle' | 'loading' | 'matched' | 'not_found' | 'error',
+ *   page: any | null,
+ *   error: string | null,
+ *   addingProject: boolean,
+ *   projects: any[] | null,
+ * }}
+ */
+const appSync = {
+  url: null,
+  status: 'idle',
+  page: null,
+  error: null,
+  addingProject: false,
+  projects: null,
+}
+let appSyncSeq = 0
+
+function normalizeCompareText(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** @returns {'match' | 'unmatch' | null} */
+function compareExpected(liveVal, expectedVal) {
+  const exp = normalizeCompareText(expectedVal)
+  if (!exp) return null
+  const live = normalizeCompareText(liveVal)
+  return live === exp ? 'match' : 'unmatch'
+}
+
+function getMetaComparison(data, page) {
+  const ref = page?.reference
+  if (!ref || !data) return { title: null, description: null, h1: null, unmatchCount: 0 }
+  const title = compareExpected(data.title, ref.expectedTitle)
+  const description = compareExpected(data.metaDescription, ref.expectedMetaDescription)
+  const h1 = compareExpected(data.h1, ref.expectedH1)
+  const unmatchCount = [title, description, h1].filter(s => s === 'unmatch').length
+  return { title, description, h1, unmatchCount }
+}
+
+function resetAppSync() {
+  appSyncSeq += 1
+  appSync.url = null
+  appSync.status = 'idle'
+  appSync.page = null
+  appSync.error = null
+  appSync.addingProject = false
+}
+
+async function syncAppPage(url, { force = false } = {}) {
+  if (!window.seoApi?.isConnected() || !url) {
+    resetAppSync()
+    return
+  }
+  if (!force && appSync.url === url && (appSync.status === 'matched' || appSync.status === 'not_found' || appSync.status === 'loading')) {
+    return
+  }
+  const seq = ++appSyncSeq
+  appSync.url = url
+  appSync.status = 'loading'
+  appSync.error = null
+  appSync.addingProject = false
+  renderOverview()
+  renderMeta()
+  try {
+    const page = await window.seoApi.findSitePageByUrl(url)
+    if (seq !== appSyncSeq) return
+    appSync.page = page
+    appSync.status = page ? 'matched' : 'not_found'
+  }
+  catch (err) {
+    if (seq !== appSyncSeq) return
+    appSync.page = null
+    appSync.status = 'error'
+    appSync.error = err instanceof Error ? err.message : String(err)
+  }
+  renderOverview()
+  renderMeta()
+}
+
 function systemPrefersDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
@@ -101,12 +184,20 @@ function btnLabel(iconName, text) {
   return `${icon(iconName, 14)}<span>${escapeHtml(text)}</span>`
 }
 
-function infoCard(label, value, { mono = false, hint = null } = {}) {
-  const labelBlock = hint
+function infoCard(label, value, { mono = false, hint = null, badgeHtml = '', extraHtml = '' } = {}) {
+  const rightMeta = hint || badgeHtml
+    ? `
+      <div class="card-label-meta">
+        ${badgeHtml}
+        ${hint ? `<div class="card-hint">${escapeHtml(hint)}</div>` : ''}
+      </div>
+    `
+    : ''
+  const labelBlock = rightMeta
     ? `
       <div class="card-label-row">
         <div class="card-label">${escapeHtml(label)}</div>
-        <div class="card-hint">${escapeHtml(hint)}</div>
+        ${rightMeta}
       </div>
     `
     : `<div class="card-label">${escapeHtml(label)}</div>`
@@ -114,6 +205,7 @@ function infoCard(label, value, { mono = false, hint = null } = {}) {
     <div class="card">
       ${labelBlock}
       <div class="card-value${mono ? ' mono' : ''}">${dash(value)}</div>
+      ${extraHtml}
     </div>
   `
 }
@@ -164,6 +256,87 @@ function renderHeader() {
   el.url.href = pageData.url
 }
 
+function renderAppBar(metaCmp) {
+  if (!window.seoApi?.isConnected() || !pageData?.url) return ''
+
+  if (appSync.status === 'loading') {
+    return `
+      <div class="app-bar">
+        <div class="app-bar-info"><span class="muted">Syncing with SEO App…</span></div>
+      </div>
+    `
+  }
+
+  if (appSync.status === 'matched' && appSync.page) {
+    const p = appSync.page
+    const groups = Array.isArray(p.groups) ? p.groups.slice(0, 2) : []
+    const extraGroups = (p.groups?.length ?? 0) - groups.length
+    const unmatchPill = metaCmp.unmatchCount > 0
+      ? `<button type="button" class="mini-pill is-warn clickable" data-goto="meta" title="View meta differences">${metaCmp.unmatchCount} unmatch</button>`
+      : ''
+    return `
+      <div class="app-bar">
+        <div class="app-bar-info">
+          <span class="app-bar-project">${escapeHtml(p.projectName || p.projectDomain || 'SEO App')}</span>
+          ${groups.map(g => `<span class="mini-pill">${escapeHtml(g.name)}</span>`).join('')}
+          ${extraGroups > 0 ? `<span class="mini-pill">+${extraGroups}</span>` : ''}
+        </div>
+        <div class="app-bar-actions">
+          ${unmatchPill}
+        </div>
+      </div>
+    `
+  }
+
+  if (appSync.status === 'not_found') {
+    if (appSync.addingProject) {
+      const projects = appSync.projects || []
+      return `
+        <form id="inline-add-page" class="inline-add">
+          <select id="inline-project-select" required ${projects.length ? '' : 'disabled'}>
+            ${projects.length
+              ? projects.map(pr => `<option value="${escapeHtml(pr.id)}">${escapeHtml(pr.name || pr.domain)}</option>`).join('')
+              : '<option value="">No projects</option>'}
+          </select>
+          <button type="submit" class="btn btn-sm" ${projects.length ? '' : 'disabled'}>Add</button>
+          <button type="button" id="btn-cancel-add-page" class="btn btn-sm">Cancel</button>
+        </form>
+      `
+    }
+    return `
+      <div class="app-bar">
+        <div class="app-bar-info"><span class="muted">Not in SEO App</span></div>
+        <div class="app-bar-actions">
+          <button type="button" id="btn-open-add-page" class="mini-pill clickable">+ Add to project</button>
+        </div>
+      </div>
+    `
+  }
+
+  return ''
+}
+
+function unmatchBadge(status) {
+  if (status === 'unmatch') return '<span class="mini-pill is-warn">Unmatch</span>'
+  return ''
+}
+
+function expectedBlock(expectedVal, status) {
+  if (!expectedVal || !status) return ''
+  const pill = status === 'match'
+    ? '<span class="mini-pill is-ok">Match</span>'
+    : '<span class="mini-pill is-warn">Unmatch</span>'
+  return `
+    <div class="expected-box">
+      <div class="expected-head">
+        <span>Expected (SEO App)</span>
+        ${pill}
+      </div>
+      <div class="expected-val">${escapeHtml(expectedVal)}</div>
+    </div>
+  `
+}
+
 function renderOverview() {
   const root = document.getElementById('tab-overview')
   if (!pageData) {
@@ -171,6 +344,7 @@ function renderOverview() {
     return
   }
 
+  const metaCmp = getMetaComparison(pageData, appSync.page)
   const checks = keywordChecks(pageData)
   const present = checks.filter(c => c.inTitle || c.inH1 || c.inBody).length
   const kwTone = keywords.length === 0 ? 'muted' : present > 0 ? 'ok' : 'warn'
@@ -178,8 +352,10 @@ function renderOverview() {
     ? 'No local phrases'
     : `${present}/${keywords.length} on page`
 
-  const titleTone = pageData.title ? 'ok' : 'warn'
-  const h1Tone = pageData.h1 ? 'ok' : 'warn'
+  const titleTone = !pageData.title ? 'warn' : metaCmp.title === 'unmatch' ? 'warn' : 'ok'
+  const titleChipVal = !pageData.title ? 'Missing' : metaCmp.title === 'unmatch' ? 'Unmatch' : 'OK'
+  const h1Tone = !pageData.h1 ? 'warn' : metaCmp.h1 === 'unmatch' ? 'warn' : 'ok'
+  const h1ChipVal = !pageData.h1 ? 'Missing' : metaCmp.h1 === 'unmatch' ? 'Unmatch' : 'OK'
   const links = pageData.linksSummary
   const images = pageData.imagesSummary
   const schemaSummary = summarizeSchema(pageData.schema)
@@ -230,9 +406,10 @@ function renderOverview() {
     `
 
   root.innerHTML = `
+    ${renderAppBar(metaCmp)}
     <div class="health">
-      ${chip('Title', pageData.title ? 'OK' : 'Missing', titleTone, 'meta')}
-      ${chip('H1', pageData.h1 ? 'OK' : 'Missing', h1Tone, 'heading')}
+      ${chip('Title', titleChipVal, titleTone, 'meta')}
+      ${chip('H1', h1ChipVal, h1Tone, 'heading')}
       ${chip('Links', String(links?.total ?? 0), links?.total ? 'ok' : 'muted', 'link')}
       ${chip('Images', `${images?.withoutAlt ?? 0} without ALT`, images?.withoutAlt ? 'warn' : 'ok', 'image')}
       <div class="chip ${schemaTone} clickable" data-goto="schema" role="button" tabindex="0" title="Open Schema tab">
@@ -244,11 +421,15 @@ function renderOverview() {
     <div class="grid">
       ${infoCard('Title', pageData.title, {
         hint: pageData.title?.length ? `${pageData.title.length} chars` : null,
+        badgeHtml: unmatchBadge(metaCmp.title),
       })}
       ${infoCard('Meta description', pageData.metaDescription, {
         hint: pageData.metaDescription?.length ? `${pageData.metaDescription.length} chars` : null,
+        badgeHtml: unmatchBadge(metaCmp.description),
       })}
-      ${infoCard('H1', pageData.h1)}
+      ${infoCard('H1', pageData.h1, {
+        badgeHtml: unmatchBadge(metaCmp.h1),
+      })}
       <div class="grid cols-2">
         ${infoCard('Internal links', String(links?.internal ?? 0))}
         ${infoCard('External links', String(links?.external ?? 0))}
@@ -262,13 +443,49 @@ function renderOverview() {
     ${kwTable}
   `
 
-  root.querySelector('[data-goto="keywords"]')?.addEventListener('click', () => setTab('keywords'))
-  const schemaChip = root.querySelector('[data-goto="schema"]')
-  schemaChip?.addEventListener('click', () => setTab('schema'))
-  schemaChip?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      setTab('schema')
+  root.querySelectorAll('[data-goto]').forEach((node) => {
+    const target = node.getAttribute('data-goto')
+    if (!target) return
+    node.addEventListener('click', () => setTab(target))
+    if (node.getAttribute('role') === 'button') {
+      node.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          setTab(target)
+        }
+      })
+    }
+  })
+
+  root.querySelector('#btn-open-add-page')?.addEventListener('click', async () => {
+    appSync.addingProject = true
+    if (!appSync.projects) {
+      try {
+        appSync.projects = await window.seoApi.getProjects()
+      }
+      catch {
+        appSync.projects = []
+      }
+    }
+    renderOverview()
+  })
+
+  root.querySelector('#btn-cancel-add-page')?.addEventListener('click', () => {
+    appSync.addingProject = false
+    renderOverview()
+  })
+
+  root.querySelector('#inline-add-page')?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const projectId = root.querySelector('#inline-project-select')?.value
+    if (!projectId || !pageData?.url) return
+    try {
+      await window.seoApi.createSitePage(projectId, pageData.url)
+      appSync.addingProject = false
+      await syncAppPage(pageData.url, { force: true })
+    }
+    catch (err) {
+      setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error')
     }
   })
 }
@@ -282,13 +499,23 @@ function renderMeta() {
 
   const titleLen = pageData.title?.length ?? 0
   const descLen = pageData.metaDescription?.length ?? 0
+  const ref = appSync.page?.reference
+  const metaCmp = getMetaComparison(pageData, appSync.page)
 
   root.innerHTML = `
     <div class="grid">
-      ${infoCard('Title', pageData.title, { hint: titleLen ? `${titleLen} chars` : null })}
-      ${infoCard('Meta description', pageData.metaDescription, { hint: descLen ? `${descLen} chars` : null })}
+      ${infoCard('Title', pageData.title, {
+        hint: titleLen ? `${titleLen} chars` : null,
+        extraHtml: expectedBlock(ref?.expectedTitle, metaCmp.title),
+      })}
+      ${infoCard('Meta description', pageData.metaDescription, {
+        hint: descLen ? `${descLen} chars` : null,
+        extraHtml: expectedBlock(ref?.expectedMetaDescription, metaCmp.description),
+      })}
       <div class="grid cols-2">
-        ${infoCard('H1', pageData.h1)}
+        ${infoCard('H1', pageData.h1, {
+          extraHtml: expectedBlock(ref?.expectedH1, metaCmp.h1),
+        })}
         ${infoCard('Robots', pageData.metaRobots)}
       </div>
       ${infoCard('Canonical', pageData.canonical, { mono: true })}
@@ -863,6 +1090,7 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
     pageData = result
     renderAll()
     setStatus(`Updated · ${new Date(result.scannedAt).toLocaleTimeString()}`, 'ok')
+    void syncAppPage(result.url, { force })
   }
   catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -1017,8 +1245,11 @@ function renderSettingsView() {
     await window.seoApi.logout()
     sessionHealth = null
     authError = ''
+    resetAppSync()
     updateConnectionIndicator()
     renderSettingsView()
+    renderOverview()
+    renderMeta()
   })
 
   el.settingsView.querySelector('#btn-auth-check')?.addEventListener('click', async () => {
@@ -1047,6 +1278,9 @@ function renderSettingsView() {
       authError = ''
       updateConnectionIndicator()
       renderSettingsView()
+      if (pageData?.url) {
+        void syncAppPage(pageData.url, { force: true })
+      }
     }
     catch (err) {
       authError = err instanceof Error ? err.message : String(err)
