@@ -12,6 +12,7 @@ Chrome/Edge MV3 side panel that mirrors the **live half** of `/site-pages/:id` w
 | **Links** | internal/external/dofollow/nofollow/duplicate + table |
 | **Headings** | H1–H6 counts + outline |
 | **Content** | Body text excerpt |
+| **Schema** | JSON-LD / Microdata / RDFa: missing required & recommended fields, inline source, copy JSON / `<script>` / all |
 | **Keywords** | Local phrase list (chrome.storage) + Title / H1 / Body checks |
 
 Not included (needs app API later): GSC, GA, backlinks CRM, Drive docs, reference expected/match, goals, audit history, page groups.
@@ -29,5 +30,7 @@ Keywords are stored locally in the extension; they are not synced to the app yet
 
 - `manifest.json` — MV3 + side panel
 - `background.js` — open panel on action click
-- `parse.js` — DOM parser (same idea as worker `parse-page-audit`)
+- `parse.js` — DOM parser (same idea as worker `parse-page-audit`), incl. structured data
+- `schema.js` — structured data rules (required / recommended per type), JSON highlight, copy helpers
+- `icons.js` — inline Lucide SVG icons
 - `sidepanel.*` — UI

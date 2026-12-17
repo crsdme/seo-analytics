@@ -10,32 +10,29 @@
     <div class="app">
       <header class="header">
         <div class="header-top">
-          <div class="brand">SEO App · Live</div>
+          <div class="brand">
+            <img class="brand-logo" src="icons/icon32.png" alt="" width="18" height="18" />
+            <span>SEO App · Live</span>
+          </div>
           <div class="header-actions">
-            <button type="button" id="btn-theme" class="btn-icon" title="Toggle theme" aria-label="Toggle theme">
-              ◐
-            </button>
-            <button type="button" id="btn-refresh" class="btn-icon" title="Refresh" aria-label="Refresh">
-              ↻
-            </button>
+            <button type="button" id="btn-theme" class="btn-icon" title="Toggle theme" aria-label="Toggle theme"></button>
+            <button type="button" id="btn-refresh" class="btn-icon" title="Refresh" aria-label="Refresh" data-icon="refresh"></button>
           </div>
         </div>
         <h1 id="page-path" class="path">—</h1>
-        <div class="meta-row">
-          <a id="page-url" class="url" href="#" target="_blank" rel="noreferrer">—</a>
-        </div>
-        <p id="scan-status" class="status muted">Open an http(s) page</p>
+        <a id="page-url" class="url" href="#" target="_blank" rel="noreferrer">—</a>
+        <p id="scan-status" class="status">Open an http(s) page</p>
       </header>
 
       <nav class="tabs" id="tabs" aria-label="Sections">
-        <button type="button" class="tab active" data-tab="overview">Overview</button>
-        <button type="button" class="tab" data-tab="meta">Meta</button>
-        <button type="button" class="tab" data-tab="images">Images</button>
-        <button type="button" class="tab" data-tab="links">Links</button>
-        <button type="button" class="tab" data-tab="headings">Headings</button>
-        <button type="button" class="tab" data-tab="content">Content</button>
-        <button type="button" class="tab" data-tab="schema">Schema</button>
-        <button type="button" class="tab" data-tab="keywords">Keywords</button>
+        <button type="button" class="tab active" data-tab="overview" data-icon="overview">Overview</button>
+        <button type="button" class="tab" data-tab="meta" data-icon="meta">Meta</button>
+        <button type="button" class="tab" data-tab="images" data-icon="image">Images</button>
+        <button type="button" class="tab" data-tab="links" data-icon="link">Links</button>
+        <button type="button" class="tab" data-tab="headings" data-icon="heading">Headings</button>
+        <button type="button" class="tab" data-tab="content" data-icon="text">Content</button>
+        <button type="button" class="tab" data-tab="schema" data-icon="braces">Schema</button>
+        <button type="button" class="tab" data-tab="keywords" data-icon="tag">Keywords</button>
       </nav>
 
       <main>
@@ -50,6 +47,7 @@
       </main>
     </div>
 
+    <script src="icons.js"></script>
     <script src="parse.js"></script>
     <script src="schema.js"></script>
     <script src="sidepanel.js"></script>

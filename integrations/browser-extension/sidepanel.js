@@ -1,4 +1,4 @@
-/* global parseLivePage, validateSchemaItem, summarizeSchema, highlightJson, formatSchemaAsScript, buildAllSchemasScript */
+/* global icon, mountIcons, parseLivePage, validateSchemaItem, summarizeSchema, highlightJson, formatSchemaAsScript, buildAllSchemasScript */
 
 const KEYWORDS_STORAGE = 'seoAppLiveKeywords'
 const THEME_STORAGE = 'seoAppLiveTheme'
@@ -20,6 +20,8 @@ let boundTabUrl = null
 let scanTimer = null
 /** Re-run after an in-flight scan if a forced refresh arrived meanwhile. */
 let pendingForceScan = false
+/** Schema cards / source boxes the user expanded; kept across rescans of the same URL. */
+const schemaUi = { url: null, openCards: new Set(), openSources: new Set() }
 
 const el = {
   path: document.getElementById('page-path'),
@@ -45,7 +47,7 @@ function applyTheme() {
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.dataset.theme = themePref
   if (el.theme) {
-    el.theme.textContent = dark ? '☀' : '☾'
+    el.theme.innerHTML = icon(dark ? 'sun' : 'moon')
     el.theme.title = dark ? 'Switch to light' : 'Switch to dark'
     el.theme.setAttribute('aria-label', el.theme.title)
   }
@@ -70,18 +72,25 @@ function dash(value) {
   return s ? escapeHtml(s) : '—'
 }
 
-function setStatus(text, isError = false) {
+/** @param {'idle' | 'busy' | 'ok' | 'error'} state */
+function setStatus(text, state = 'idle') {
   el.status.textContent = text
-  el.status.style.color = isError ? 'var(--destructive)' : ''
+  el.status.classList.toggle('is-busy', state === 'busy')
+  el.status.classList.toggle('is-ok', state === 'ok')
+  el.status.classList.toggle('is-error', state === 'error')
 }
 
-function chip(label, value, tone = 'muted') {
+function chip(label, value, tone = 'muted', iconName = null) {
   return `
     <div class="chip ${tone}">
-      <div class="chip-label">${escapeHtml(label)}</div>
+      <div class="chip-label">${iconName ? icon(iconName, 12) : ''}${escapeHtml(label)}</div>
       <div class="chip-value">${escapeHtml(value)}</div>
     </div>
   `
+}
+
+function btnLabel(iconName, text) {
+  return `${icon(iconName, 14)}<span>${escapeHtml(text)}</span>`
 }
 
 function infoCard(label, value, { mono = false, hint = null } = {}) {
@@ -101,21 +110,21 @@ function infoCard(label, value, { mono = false, hint = null } = {}) {
   `
 }
 
-function stat(label, value) {
+function stat(label, value, tone = '') {
   return `
-    <div class="stat">
+    <div class="stat${tone ? ` ${tone}` : ''}">
       <div class="stat-label">${escapeHtml(label)}</div>
       <div class="stat-value">${escapeHtml(String(value))}</div>
     </div>
   `
 }
 
-function badge(text, variant = '') {
-  return `<span class="badge ${variant}">${escapeHtml(text)}</span>`
+function badge(text, variant = '', iconName = null) {
+  return `<span class="badge ${variant}">${iconName ? icon(iconName, 11) : ''}${escapeHtml(text)}</span>`
 }
 
-function emptyState(message) {
-  return `<div class="empty">${escapeHtml(message)}</div>`
+function emptyState(message, iconName = 'inbox') {
+  return `<div class="empty">${icon(iconName, 22)}<div>${escapeHtml(message)}</div></div>`
 }
 
 function phraseIn(haystack, phrase) {
@@ -199,9 +208,9 @@ function renderOverview() {
             ${preview.map(c => `
               <tr>
                 <td>${escapeHtml(c.phrase)}</td>
-                <td>${c.inTitle ? badge('✓', 'ok') : '<span class="muted">—</span>'}</td>
-                <td>${c.inH1 ? badge('✓', 'ok') : '<span class="muted">—</span>'}</td>
-                <td>${c.inBody ? badge('✓', 'ok') : '<span class="muted">—</span>'}</td>
+                <td>${c.inTitle ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                <td>${c.inH1 ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                <td>${c.inBody ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -214,15 +223,15 @@ function renderOverview() {
 
   root.innerHTML = `
     <div class="health">
-      ${chip('Title', pageData.title ? 'OK' : 'Missing', titleTone)}
-      ${chip('H1', pageData.h1 ? 'OK' : 'Missing', h1Tone)}
-      ${chip('Links', String(links?.total ?? 0), links?.total ? 'ok' : 'muted')}
-      ${chip('Images', `${images?.withoutAlt ?? 0} without ALT`, images?.withoutAlt ? 'warn' : 'ok')}
-      <div class="chip ${schemaTone} clickable" data-goto="schema" title="Open Schema tab">
-        <div class="chip-label">Schema</div>
+      ${chip('Title', pageData.title ? 'OK' : 'Missing', titleTone, 'meta')}
+      ${chip('H1', pageData.h1 ? 'OK' : 'Missing', h1Tone, 'heading')}
+      ${chip('Links', String(links?.total ?? 0), links?.total ? 'ok' : 'muted', 'link')}
+      ${chip('Images', `${images?.withoutAlt ?? 0} without ALT`, images?.withoutAlt ? 'warn' : 'ok', 'image')}
+      <div class="chip ${schemaTone} clickable" data-goto="schema" role="button" tabindex="0" title="Open Schema tab">
+        <div class="chip-label">${icon('braces', 12)}Schema</div>
         <div class="chip-value">${escapeHtml(schemaValue)}</div>
       </div>
-      ${chip('Keywords', kwValue, kwTone)}
+      ${chip('Keywords', kwValue, kwTone, 'tag')}
     </div>
     <div class="grid">
       ${infoCard('Title', pageData.title, {
@@ -246,7 +255,14 @@ function renderOverview() {
   `
 
   root.querySelector('[data-goto="keywords"]')?.addEventListener('click', () => setTab('keywords'))
-  root.querySelector('[data-goto="schema"]')?.addEventListener('click', () => setTab('schema'))
+  const schemaChip = root.querySelector('[data-goto="schema"]')
+  schemaChip?.addEventListener('click', () => setTab('schema'))
+  schemaChip?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      setTab('schema')
+    }
+  })
 }
 
 function renderMeta() {
@@ -277,7 +293,7 @@ function renderMeta() {
           <div class="stack-list" style="margin-top:8px">
             ${pageData.hreflang.map(item => `
               <div class="stack-item">
-                <div class="badge-row">${badge(item.lang, 'outline')}</div>
+                <div class="badge-row">${badge(item.lang, 'outline', 'globe')}</div>
                 <a class="stack-url" href="${escapeHtml(item.href)}" target="_blank" rel="noreferrer">${escapeHtml(item.href)}</a>
               </div>
             `).join('')}
@@ -300,26 +316,35 @@ function renderImages() {
     <div class="grid cols-3">
       ${stat('Total', summary?.total ?? 0)}
       ${stat('With ALT', summary?.withAlt ?? 0)}
-      ${stat('Without ALT', summary?.withoutAlt ?? 0)}
+      ${stat('Without ALT', summary?.withoutAlt ?? 0, summary?.withoutAlt ? 'warn' : '')}
     </div>
     ${images.length === 0
-      ? emptyState('No images')
+      ? emptyState('No images', 'image')
       : `
         <div class="stack-list">
           ${images.map(img => `
-            <div class="stack-item">
-              <a class="stack-url" href="${escapeHtml(img.src)}" target="_blank" rel="noreferrer">${escapeHtml(img.src)}</a>
-              <div class="badge-row">
-                ${img.hasAlt ? badge(img.alt || 'ALT') : badge('missing ALT', 'warn')}
-                ${img.width != null || img.height != null
-                  ? badge(`${img.width ?? '—'}×${img.height ?? '—'}`, 'outline')
-                  : ''}
+            <div class="stack-item with-thumb">
+              <img class="thumb" src="${escapeHtml(img.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" />
+              <div class="stack-body">
+                <a class="stack-url" href="${escapeHtml(img.src)}" target="_blank" rel="noreferrer">${escapeHtml(img.src)}</a>
+                <div class="badge-row">
+                  ${img.hasAlt ? badge(img.alt || 'ALT') : badge('missing ALT', 'warn', 'alert-triangle')}
+                  ${img.width != null || img.height != null
+                    ? badge(`${img.width ?? '—'}×${img.height ?? '—'}`, 'outline')
+                    : ''}
+                </div>
               </div>
             </div>
           `).join('')}
         </div>
       `}
   `
+
+  root.querySelectorAll('img.thumb').forEach((img) => {
+    img.addEventListener('error', () => {
+      img.style.visibility = 'hidden'
+    }, { once: true })
+  })
 }
 
 function renderLinks() {
@@ -338,10 +363,10 @@ function renderLinks() {
       ${stat('External', s?.external ?? 0)}
       ${stat('Dofollow', s?.dofollow ?? 0)}
       ${stat('Nofollow', s?.nofollow ?? 0)}
-      ${stat('Duplicate', s?.duplicate ?? 0)}
+      ${stat('Duplicate', s?.duplicate ?? 0, s?.duplicate ? 'warn' : '')}
     </div>
     ${links.length === 0
-      ? emptyState('No links')
+      ? emptyState('No links', 'link')
       : `
         <div class="stack-list">
           ${links.map(link => `
@@ -349,7 +374,7 @@ function renderLinks() {
               <div class="stack-title">${dash(link.anchor)}</div>
               <a class="stack-url" href="${escapeHtml(link.href)}" target="_blank" rel="noreferrer">${escapeHtml(link.href)}</a>
               <div class="badge-row">
-                ${badge(link.type)}
+                ${badge(link.type, '', link.type === 'external' ? 'external' : 'link')}
                 ${badge(link.isDofollow ? 'dofollow' : 'nofollow', link.isDofollow ? '' : 'outline')}
                 ${link.isDuplicate ? badge('duplicate', 'outline') : ''}
               </div>
@@ -373,14 +398,18 @@ function renderHeadings() {
 
   root.innerHTML = `
     <div class="grid cols-3">
-      ${levels.map(level => stat(level.toUpperCase(), s[level] ?? 0)).join('')}
+      ${levels.map(level => stat(
+        level.toUpperCase(),
+        s[level] ?? 0,
+        level === 'h1' && (s.h1 ?? 0) !== 1 ? 'warn' : '',
+      )).join('')}
     </div>
     ${headings.length === 0
-      ? emptyState('No headings')
+      ? emptyState('No headings', 'heading')
       : `
         <ol class="heading-list">
           ${headings.map(h => `
-            <li class="heading-item" style="padding-left:${(h.level - 1) * 12}px">
+            <li class="heading-item level-${h.level}" style="padding-left:${(h.level - 1) * 12}px">
               ${badge(`H${h.level}`, 'outline')}
               <span class="heading-text">${dash(h.text)}</span>
             </li>
@@ -411,16 +440,18 @@ function renderContent() {
 async function copyWithFeedback(text, btn) {
   try {
     await navigator.clipboard.writeText(text)
-    if (btn) {
-      const prev = btn.textContent
-      btn.textContent = 'Copied!'
+    if (btn && !btn.classList.contains('is-done')) {
+      const prev = btn.innerHTML
+      btn.innerHTML = btnLabel('check', 'Copied')
+      btn.classList.add('is-done')
       setTimeout(() => {
-        btn.textContent = prev
-      }, 1200)
+        btn.innerHTML = prev
+        btn.classList.remove('is-done')
+      }, 1400)
     }
   }
   catch {
-    setStatus('Failed to copy to clipboard', true)
+    setStatus('Failed to copy to clipboard', 'error')
   }
 }
 
@@ -503,32 +534,41 @@ function renderSchema() {
   const richResultsUrl = `https://search.google.com/test/rich-results?url=${encodedUrl}`
   const validatorUrl = `https://validator.schema.org/#url=${encodedUrl}`
 
+  if (schemaUi.url !== pageData.url) {
+    schemaUi.url = pageData.url
+    schemaUi.openCards.clear()
+    schemaUi.openSources.clear()
+    if (items.length === 1) schemaUi.openCards.add('0')
+  }
+
   root.innerHTML = `
     <div class="grid cols-3">
       ${stat('Found', summary.total)}
-      ${stat('Errors', summary.errors)}
-      ${stat('Warnings', summary.warnings)}
+      ${stat('Errors', summary.errors, summary.errors ? 'err' : '')}
+      ${stat('Warnings', summary.warnings, summary.warnings ? 'warn' : '')}
     </div>
     <div class="schema-toolbar">
-      ${items.length > 0 ? '<button type="button" class="btn btn-primary btn-sm" id="schema-copy-all">Copy all</button>' : ''}
-      <a class="btn btn-sm" href="${escapeHtml(richResultsUrl)}" target="_blank" rel="noreferrer">Rich Results Test ↗</a>
-      <a class="btn btn-sm" href="${escapeHtml(validatorUrl)}" target="_blank" rel="noreferrer">Schema.org Validator ↗</a>
+      ${items.length > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="schema-copy-all">${btnLabel('copy', 'Copy all')}</button>` : ''}
+      <a class="btn btn-sm" href="${escapeHtml(richResultsUrl)}" target="_blank" rel="noreferrer">${btnLabel('external', 'Rich Results Test')}</a>
+      <a class="btn btn-sm" href="${escapeHtml(validatorUrl)}" target="_blank" rel="noreferrer">${btnLabel('external', 'Schema.org Validator')}</a>
     </div>
     ${items.length === 0
-      ? emptyState('No structured data (JSON-LD, Microdata, RDFa) found on this page.')
+      ? emptyState('No structured data (JSON-LD, Microdata, RDFa) found on this page.', 'braces')
       : `
         <div class="stack-list">
           ${items.map((item, idx) => {
             const v = validateSchemaItem(item)
             const typeTitle = (item.types && item.types.length ? item.types.join(' / ') : 'Unknown')
             const statusBadge = v.parseError
-              ? badge('Parse error', 'err')
+              ? badge('Parse error', 'err', 'alert-circle')
               : v.missingRequired.length > 0
-                ? badge(`${v.missingRequired.length} missing`, 'err')
+                ? badge(`${v.missingRequired.length} missing`, 'err', 'alert-circle')
                 : v.missingRecommended.length > 0
-                  ? badge(`${v.missingRecommended.length} rec`, 'warn')
-                  : badge('OK', 'ok')
-            const openByDefault = idx === 0 || v.status === 'error'
+                  ? badge(`${v.missingRecommended.length} recommended`, 'warn', 'alert-triangle')
+                  : badge('Valid', 'ok', 'check-circle')
+            const toneClass = v.status === 'error' ? 'is-err' : v.status === 'warn' ? 'is-warn' : 'is-ok'
+            const isOpen = schemaUi.openCards.has(String(idx))
+            const sourceOpen = schemaUi.openSources.has(String(idx))
             const sourceHtml = item.format === 'json-ld'
               ? (v.parseError ? escapeHtml(item.raw) : highlightJson(item.raw))
               : escapeHtml(item.raw)
@@ -547,43 +587,58 @@ function renderSchema() {
               `
 
             return `
-              <div class="schema-card${openByDefault ? ' is-open' : ''}" data-schema-idx="${idx}">
-                <div class="schema-head" data-schema-toggle="${idx}">
-                  <div class="schema-head-left">
-                    <span class="schema-chevron">▶</span>
+              <div class="schema-card ${toneClass}${isOpen ? ' is-open' : ''}" data-schema-idx="${idx}">
+                <button type="button" class="schema-head" data-schema-toggle="${idx}" aria-expanded="${isOpen}">
+                  <span class="schema-head-left">
+                    ${icon('chevron-right', 14, 'schema-chevron')}
                     <span class="schema-type">${escapeHtml(typeTitle)}</span>
                     ${badge(formatFormatLabel(item.format), 'outline')}
                     ${statusBadge}
-                  </div>
+                  </span>
                   <span class="card-hint">${v.filledKeys.length} fields</span>
-                </div>
+                </button>
                 <div class="schema-body">
                   ${v.parseError
-                    ? `<div class="schema-alert err"><div class="schema-alert-title">Invalid JSON-LD</div><div>${escapeHtml(v.parseError)}</div></div>`
+                    ? `
+                      <div class="schema-alert err">
+                        ${icon('alert-circle', 14)}
+                        <div class="schema-alert-body">
+                          <div class="schema-alert-title">Invalid JSON-LD</div>
+                          <div>${escapeHtml(v.parseError)}</div>
+                        </div>
+                      </div>
+                    `
                     : ''}
                   ${v.missingRequired.length > 0
                     ? `
                       <div class="schema-alert err">
-                        <div class="schema-alert-title">Missing required</div>
-                        <div class="badge-row">${v.missingRequired.map(f => badge(f, 'err')).join('')}</div>
+                        ${icon('alert-circle', 14)}
+                        <div class="schema-alert-body">
+                          <div class="schema-alert-title">Missing required</div>
+                          <div class="badge-row">${v.missingRequired.map(f => badge(f, 'err')).join('')}</div>
+                        </div>
                       </div>
                     `
                     : ''}
                   ${v.missingRecommended.length > 0
                     ? `
                       <details class="schema-rec-details">
-                        <summary>Missing recommended (${v.missingRecommended.length})</summary>
+                        <summary>
+                          ${icon('alert-triangle', 14)}
+                          <span>Missing recommended (${v.missingRecommended.length})</span>
+                          ${icon('chevron-right', 14, 'summary-chevron')}
+                        </summary>
                         <div class="badge-row">${v.missingRecommended.map(f => badge(f, 'warn')).join('')}</div>
                       </details>
                     `
                     : ''}
                   ${!v.parseError ? propsHtml : ''}
                   <div class="schema-actions">
-                    <button type="button" class="btn btn-sm" data-schema-source="${idx}">Source</button>
-                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-json="${idx}">Copy JSON</button>` : ''}
-                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-script="${idx}">Copy &lt;script&gt;</button>` : ''}
+                    <button type="button" class="btn btn-sm" data-schema-source="${idx}" aria-expanded="${sourceOpen}">${btnLabel('code', sourceOpen ? 'Hide source' : 'Source')}</button>
+                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-json="${idx}">${btnLabel('copy', 'JSON')}</button>` : ''}
+                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-script="${idx}">${btnLabel('copy', '<script>')}</button>` : ''}
                   </div>
-                  <pre class="schema-source" data-schema-source-box="${idx}">${sourceHtml}</pre>
+                  <pre class="schema-source${sourceOpen ? ' is-open' : ''}" data-schema-source-box="${idx}">${sourceHtml}</pre>
                 </div>
               </div>
             `
@@ -600,7 +655,12 @@ function renderSchema() {
   root.querySelectorAll('[data-schema-toggle]').forEach((head) => {
     head.addEventListener('click', () => {
       const card = head.closest('.schema-card')
-      card?.classList.toggle('is-open')
+      if (!card) return
+      const open = card.classList.toggle('is-open')
+      head.setAttribute('aria-expanded', String(open))
+      const idx = head.getAttribute('data-schema-toggle')
+      if (open) schemaUi.openCards.add(idx)
+      else schemaUi.openCards.delete(idx)
     })
   })
 
@@ -610,7 +670,10 @@ function renderSchema() {
       const box = root.querySelector(`[data-schema-source-box="${idx}"]`)
       if (!box) return
       const open = box.classList.toggle('is-open')
-      btn.textContent = open ? 'Hide source' : 'Source'
+      if (open) schemaUi.openSources.add(idx)
+      else schemaUi.openSources.delete(idx)
+      btn.innerHTML = btnLabel('code', open ? 'Hide source' : 'Source')
+      btn.setAttribute('aria-expanded', String(open))
     })
   })
 
@@ -647,15 +710,15 @@ function renderKeywords() {
       <label class="section-title" for="kw-input">Local phrases (one per line)</label>
       <textarea id="kw-input" placeholder="buy headphones&#10;free shipping">${escapeHtml(keywords.join('\n'))}</textarea>
       <div class="kw-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="kw-save">Save</button>
-        <button type="button" class="btn btn-sm" id="kw-clear">Clear</button>
-        <span class="muted">${keywords.length} phrases · stored in the extension</span>
+        <button type="button" class="btn btn-primary btn-sm" id="kw-save">${btnLabel('save', 'Save')}</button>
+        <button type="button" class="btn btn-sm" id="kw-clear">${btnLabel('trash', 'Clear')}</button>
+        <span class="muted">${keywords.length} phrases · stored locally</span>
       </div>
     </div>
     ${!pageData
       ? emptyState('Open a page to see Title / H1 / Body presence')
       : checks.length === 0
-        ? emptyState('Add phrases above')
+        ? emptyState('Add phrases above', 'tag')
         : `
           <div class="table-wrap">
             <table>
@@ -671,9 +734,9 @@ function renderKeywords() {
                 ${checks.map(c => `
                   <tr>
                     <td>${escapeHtml(c.phrase)}</td>
-                    <td>${c.inTitle ? badge('✓', 'ok') : '<span class="muted">—</span>'}</td>
-                    <td>${c.inH1 ? badge('✓', 'ok') : '<span class="muted">—</span>'}</td>
-                    <td>${c.inBody ? badge('✓', 'ok') : '<span class="muted">—</span>'}</td>
+                    <td>${c.inTitle ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                    <td>${c.inH1 ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
+                    <td>${c.inBody ? badge('', 'ok', 'check') : '<span class="muted">—</span>'}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -690,7 +753,7 @@ function renderKeywords() {
       .filter(Boolean)
     await chrome.storage.local.set({ [KEYWORDS_STORAGE]: keywords })
     renderAll()
-    setStatus(`Saved ${keywords.length} phrases`)
+    setStatus(`Saved ${keywords.length} phrases`, 'ok')
   })
 
   document.getElementById('kw-clear')?.addEventListener('click', async () => {
@@ -755,7 +818,7 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
   }
   const tab = await getActiveTab()
   if (!tab?.id) {
-    setStatus('No active tab', true)
+    setStatus('No active tab', 'error')
     return
   }
   if (!canScanUrl(tab.url)) {
@@ -763,7 +826,7 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
     boundTabUrl = tab.url ?? null
     pageData = null
     renderAll()
-    setStatus('Open a regular http(s) page (not chrome://)', true)
+    setStatus('Open a regular http(s) page (not chrome://)', 'error')
     return
   }
 
@@ -776,7 +839,7 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
     el.refresh.disabled = true
     el.refresh.classList.add('is-busy')
   }
-  setStatus('Refreshing…')
+  setStatus('Refreshing…', 'busy')
 
   try {
     const results = await chrome.scripting.executeScript({
@@ -791,7 +854,7 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
     boundTabUrl = tab.url ?? result.url
     pageData = result
     renderAll()
-    setStatus(`Done · ${new Date(result.scannedAt).toLocaleTimeString()}`)
+    setStatus(`Updated · ${new Date(result.scannedAt).toLocaleTimeString()}`, 'ok')
   }
   catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -807,7 +870,7 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
       }, 450)
       return
     }
-    setStatus(`Error: ${message}`, true)
+    setStatus(`Error: ${message}`, 'error')
   }
   finally {
     if (scanning) {
@@ -868,6 +931,7 @@ async function init() {
   themePref = savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
     ? savedTheme
     : 'system'
+  mountIcons()
   applyTheme()
   setTab('overview')
   renderAll()
