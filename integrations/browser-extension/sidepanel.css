@@ -126,9 +126,9 @@ a {
 .header-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
-  margin-bottom: -4px;
+  margin-bottom: -8px;
 }
 
 .header-actions {
