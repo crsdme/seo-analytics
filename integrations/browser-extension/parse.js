@@ -157,6 +157,208 @@ function parseLivePage() {
   const bodyText = collapseWs(clone?.textContent || document.body?.innerText || '')
   const textExcerpt = bodyText ? bodyText.slice(0, EXCERPT_MAX) : null
 
+  // --- Structured data (JSON-LD, Microdata, RDFa) ---
+  const SCHEMA_ITEMS_MAX = 100
+  const RAW_HTML_MAX = 8000
+  const schemaItems = []
+  const rawJsonLdBlocks = []
+
+  function normalizeTypeName(raw) {
+    if (!raw) return 'Unknown'
+    const s = String(raw).trim()
+    if (!s) return 'Unknown'
+    const last = s.replace(/\/+$/, '').split(/[\/#]/).pop()
+    return last || s
+  }
+
+  function extractTypes(val) {
+    if (!val) return []
+    const arr = Array.isArray(val) ? val : [val]
+    return arr.map(normalizeTypeName).filter(Boolean)
+  }
+
+  function pushSchemaItem(item) {
+    if (schemaItems.length >= SCHEMA_ITEMS_MAX) return
+    schemaItems.push({ id: `s-${schemaItems.length}`, ...item })
+  }
+
+  // 1. JSON-LD
+  document.querySelectorAll('script[type="application/ld+json" i]').forEach((el, idx) => {
+    const raw = (el.textContent || '').trim()
+    if (!raw) return
+    rawJsonLdBlocks.push(raw)
+    try {
+      const parsed = JSON.parse(raw)
+      const roots = Array.isArray(parsed) ? parsed : [parsed]
+      roots.forEach((root) => {
+        if (!root || typeof root !== 'object') return
+        if (Array.isArray(root['@graph'])) {
+          const ctx = root['@context'] || 'https://schema.org'
+          root['@graph'].forEach((node) => {
+            if (!node || typeof node !== 'object') return
+            const withCtx = node['@context'] ? node : { '@context': ctx, ...node }
+            pushSchemaItem({
+              format: 'json-ld',
+              types: extractTypes(node['@type']),
+              data: withCtx,
+              raw: JSON.stringify(withCtx, null, 2),
+              sourceIndex: idx,
+            })
+          })
+        }
+        else {
+          pushSchemaItem({
+            format: 'json-ld',
+            types: extractTypes(root['@type']),
+            data: root,
+            raw: JSON.stringify(root, null, 2),
+            sourceIndex: idx,
+          })
+        }
+      })
+    }
+    catch (err) {
+      pushSchemaItem({
+        format: 'json-ld',
+        types: ['Invalid JSON-LD'],
+        data: null,
+        raw,
+        parseError: err instanceof Error ? err.message : String(err),
+        sourceIndex: idx,
+      })
+    }
+  })
+
+  // 2. Microdata
+  function microdataValue(el) {
+    const tag = el.tagName.toLowerCase()
+    if (tag === 'meta') return el.getAttribute('content') || ''
+    if (tag === 'audio' || tag === 'embed' || tag === 'iframe' || tag === 'img' || tag === 'source' || tag === 'track' || tag === 'video') {
+      const src = el.getAttribute('src')
+      return src ? (absUrl(src, pageUrl) || src) : ''
+    }
+    if (tag === 'a' || tag === 'area' || tag === 'link') {
+      const href = el.getAttribute('href')
+      return href ? (absUrl(href, pageUrl) || href) : ''
+    }
+    if (tag === 'object') return el.getAttribute('data') || ''
+    if (tag === 'data' || tag === 'meter') return el.getAttribute('value') || collapseWs(el.textContent)
+    if (tag === 'time') return el.getAttribute('datetime') || collapseWs(el.textContent)
+    return collapseWs(el.textContent)
+  }
+
+  function parseMicrodataNode(rootEl, depth = 0) {
+    if (depth > 8) return {}
+    const obj = { '@context': 'https://schema.org' }
+    const itemtype = (rootEl.getAttribute('itemtype') || '').trim()
+    if (itemtype) {
+      const types = itemtype.split(/\s+/).map(normalizeTypeName).filter(Boolean)
+      obj['@type'] = types.length === 1 ? types[0] : types
+    }
+    const itemid = (rootEl.getAttribute('itemid') || '').trim()
+    if (itemid) obj['@id'] = itemid
+
+    function walk(node) {
+      for (const child of node.children) {
+        const propAttr = (child.getAttribute('itemprop') || '').trim()
+        const isScope = child.hasAttribute('itemscope')
+        if (propAttr) {
+          const val = isScope ? parseMicrodataNode(child, depth + 1) : microdataValue(child)
+          propAttr.split(/\s+/).filter(Boolean).forEach((prop) => {
+            if (val === '' || val == null) return
+            if (obj[prop] === undefined) obj[prop] = val
+            else if (Array.isArray(obj[prop])) obj[prop].push(val)
+            else obj[prop] = [obj[prop], val]
+          })
+          if (!isScope) walk(child)
+        }
+        else if (!isScope) {
+          walk(child)
+        }
+      }
+    }
+    walk(rootEl)
+    return obj
+  }
+
+  document.querySelectorAll('[itemscope]:not([itemprop])').forEach((el, idx) => {
+    const data = parseMicrodataNode(el)
+    const types = extractTypes(data['@type'])
+    const html = (el.outerHTML || '').slice(0, RAW_HTML_MAX)
+    pushSchemaItem({
+      format: 'microdata',
+      types: types.length ? types : ['Thing'],
+      data,
+      raw: html,
+      sourceIndex: idx,
+    })
+  })
+
+  // 3. RDFa
+  function rdfaValue(el) {
+    if (el.hasAttribute('content')) return el.getAttribute('content') || ''
+    if (el.hasAttribute('datetime')) return el.getAttribute('datetime') || ''
+    if (el.hasAttribute('resource')) return el.getAttribute('resource') || ''
+    const href = el.getAttribute('href')
+    if (href) return absUrl(href, pageUrl) || href
+    const src = el.getAttribute('src')
+    if (src) return absUrl(src, pageUrl) || src
+    return collapseWs(el.textContent)
+  }
+
+  function parseRdfaNode(rootEl, depth = 0) {
+    if (depth > 8) return {}
+    const obj = { '@context': 'https://schema.org' }
+    const typeofAttr = (rootEl.getAttribute('typeof') || '').trim()
+    if (typeofAttr) {
+      const types = typeofAttr.split(/\s+/).map(t => normalizeTypeName(t.replace(/^schema:/i, ''))).filter(Boolean)
+      obj['@type'] = types.length === 1 ? types[0] : types
+    }
+    const about = (rootEl.getAttribute('about') || rootEl.getAttribute('resource') || '').trim()
+    if (about) obj['@id'] = about
+
+    function walk(node) {
+      for (const child of node.children) {
+        const propAttr = (child.getAttribute('property') || '').trim()
+        const hasTypeof = child.hasAttribute('typeof')
+        if (propAttr) {
+          const val = hasTypeof ? parseRdfaNode(child, depth + 1) : rdfaValue(child)
+          propAttr.split(/\s+/).filter(Boolean).forEach((rawProp) => {
+            const prop = rawProp.replace(/^schema:/i, '')
+            if (val === '' || val == null) return
+            if (obj[prop] === undefined) obj[prop] = val
+            else if (Array.isArray(obj[prop])) obj[prop].push(val)
+            else obj[prop] = [obj[prop], val]
+          })
+          if (!hasTypeof) walk(child)
+        }
+        else if (!hasTypeof) {
+          walk(child)
+        }
+      }
+    }
+    walk(rootEl)
+    return obj
+  }
+
+  document.querySelectorAll('[typeof]:not([property])').forEach((el, idx) => {
+    const vocab = (el.getAttribute('vocab') || el.closest('[vocab]')?.getAttribute('vocab') || '').toLowerCase()
+    const typeofAttr = (el.getAttribute('typeof') || '').trim()
+    if (!typeofAttr) return
+    // Ignore non-schema.org RDFa if another vocab is explicitly declared without schema: prefix
+    if (vocab && !vocab.includes('schema.org') && !typeofAttr.toLowerCase().includes('schema:')) return
+    const data = parseRdfaNode(el)
+    const types = extractTypes(data['@type'])
+    const html = (el.outerHTML || '').slice(0, RAW_HTML_MAX)
+    pushSchemaItem({
+      format: 'rdfa',
+      types: types.length ? types : ['Thing'],
+      data,
+      raw: html,
+      sourceIndex: idx,
+    })
+  })
+
   let path = '/'
   try {
     path = location.pathname + location.search + location.hash || '/'
@@ -193,6 +395,10 @@ function parseLivePage() {
     headingsSummary,
     headings,
     textExcerpt,
+    schema: {
+      items: schemaItems,
+      rawJsonLdBlocks,
+    },
     scannedAt: new Date().toISOString(),
   }
 }

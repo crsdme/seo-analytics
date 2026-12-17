@@ -1,8 +1,8 @@
-/* global parseLivePage */
+/* global parseLivePage, validateSchemaItem, summarizeSchema, highlightJson, formatSchemaAsScript, buildAllSchemasScript */
 
 const KEYWORDS_STORAGE = 'seoAppLiveKeywords'
 const THEME_STORAGE = 'seoAppLiveTheme'
-const TAB_IDS = ['overview', 'meta', 'images', 'links', 'headings', 'content', 'keywords']
+const TAB_IDS = ['overview', 'meta', 'images', 'links', 'headings', 'content', 'schema', 'keywords']
 
 /** @type {ReturnType<typeof parseLivePage> | null} */
 let pageData = null
@@ -165,6 +165,21 @@ function renderOverview() {
   const h1Tone = pageData.h1 ? 'ok' : 'warn'
   const links = pageData.linksSummary
   const images = pageData.imagesSummary
+  const schemaSummary = summarizeSchema(pageData.schema)
+  const schemaTone = schemaSummary.total === 0
+    ? 'muted'
+    : schemaSummary.errors > 0
+      ? 'err'
+      : schemaSummary.warnings > 0
+        ? 'warn'
+        : 'ok'
+  const schemaValue = schemaSummary.total === 0
+    ? 'None'
+    : schemaSummary.errors > 0
+      ? `${schemaSummary.total} · ${schemaSummary.errors} err`
+      : schemaSummary.warnings > 0
+        ? `${schemaSummary.total} · ${schemaSummary.warnings} warn`
+        : `${schemaSummary.total} · OK`
 
   const preview = checks.slice(0, 8)
   const kwTable = checks.length === 0
@@ -203,6 +218,10 @@ function renderOverview() {
       ${chip('H1', pageData.h1 ? 'OK' : 'Missing', h1Tone)}
       ${chip('Links', String(links?.total ?? 0), links?.total ? 'ok' : 'muted')}
       ${chip('Images', `${images?.withoutAlt ?? 0} without ALT`, images?.withoutAlt ? 'warn' : 'ok')}
+      <div class="chip ${schemaTone} clickable" data-goto="schema" title="Open Schema tab">
+        <div class="chip-label">Schema</div>
+        <div class="chip-value">${escapeHtml(schemaValue)}</div>
+      </div>
       ${chip('Keywords', kwValue, kwTone)}
     </div>
     <div class="grid">
@@ -227,6 +246,7 @@ function renderOverview() {
   `
 
   root.querySelector('[data-goto="keywords"]')?.addEventListener('click', () => setTab('keywords'))
+  root.querySelector('[data-goto="schema"]')?.addEventListener('click', () => setTab('schema'))
 }
 
 function renderMeta() {
@@ -388,6 +408,231 @@ function renderContent() {
   `
 }
 
+async function copyWithFeedback(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text)
+    if (btn) {
+      const prev = btn.textContent
+      btn.textContent = 'Copied!'
+      setTimeout(() => {
+        btn.textContent = prev
+      }, 1200)
+    }
+  }
+  catch {
+    setStatus('Failed to copy to clipboard', true)
+  }
+}
+
+function renderSchemaValue(val, depth = 0) {
+  if (val == null) return '<span class="muted">—</span>'
+  if (typeof val === 'boolean' || typeof val === 'number') {
+    return `<span class="mono">${escapeHtml(String(val))}</span>`
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim()
+    if (!trimmed) return '<span class="muted">—</span>'
+    if (/^https?:\/\//i.test(trimmed)) {
+      return `<a class="stack-url" href="${escapeHtml(trimmed)}" target="_blank" rel="noreferrer">${escapeHtml(trimmed)}</a>`
+    }
+    return escapeHtml(trimmed)
+  }
+  if (Array.isArray(val)) {
+    const nonEmpty = val.filter(v => v != null && v !== '')
+    if (nonEmpty.length === 0) return '<span class="muted">—</span>'
+    if (nonEmpty.every(v => typeof v !== 'object')) {
+      return nonEmpty.map(v => renderSchemaValue(v, depth + 1)).join(', ')
+    }
+    const label = `[${nonEmpty.length} items]`
+    if (depth >= 4) return `<span class="muted">${label}</span>`
+    return `
+      <details class="schema-nested">
+        <summary>${label}</summary>
+        <div class="schema-props">
+          ${nonEmpty.map((item, idx) => `
+            <div class="schema-prop">
+              <div class="schema-prop-key">#${idx + 1}</div>
+              <div class="schema-prop-val">${renderSchemaValue(item, depth + 1)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+    `
+  }
+  if (typeof val === 'object') {
+    const keys = Object.keys(val).filter(k => k !== '@context' && val[k] != null && val[k] !== '')
+    const typeLabel = val['@type']
+      ? (Array.isArray(val['@type']) ? val['@type'].join(', ') : String(val['@type']))
+      : 'Object'
+    if (depth >= 4) return `<span class="muted">${escapeHtml(typeLabel)}</span>`
+    return `
+      <details class="schema-nested">
+        <summary>${escapeHtml(typeLabel)} (${keys.filter(k => !k.startsWith('@')).length})</summary>
+        <div class="schema-props">
+          ${keys.map(k => `
+            <div class="schema-prop">
+              <div class="schema-prop-key">${escapeHtml(k)}</div>
+              <div class="schema-prop-val">${renderSchemaValue(val[k], depth + 1)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+    `
+  }
+  return escapeHtml(String(val))
+}
+
+function formatFormatLabel(format) {
+  if (format === 'json-ld') return 'JSON-LD'
+  if (format === 'microdata') return 'Microdata'
+  if (format === 'rdfa') return 'RDFa'
+  return format
+}
+
+function renderSchema() {
+  const root = document.getElementById('tab-schema')
+  if (!pageData) {
+    root.innerHTML = emptyState('No data. Open an http(s) page.')
+    return
+  }
+
+  const schema = pageData.schema || { items: [], rawJsonLdBlocks: [] }
+  const items = schema.items || []
+  const summary = summarizeSchema(schema)
+  const encodedUrl = encodeURIComponent(pageData.url)
+  const richResultsUrl = `https://search.google.com/test/rich-results?url=${encodedUrl}`
+  const validatorUrl = `https://validator.schema.org/#url=${encodedUrl}`
+
+  root.innerHTML = `
+    <div class="grid cols-3">
+      ${stat('Found', summary.total)}
+      ${stat('Errors', summary.errors)}
+      ${stat('Warnings', summary.warnings)}
+    </div>
+    <div class="schema-toolbar">
+      ${items.length > 0 ? '<button type="button" class="btn btn-primary btn-sm" id="schema-copy-all">Copy all</button>' : ''}
+      <a class="btn btn-sm" href="${escapeHtml(richResultsUrl)}" target="_blank" rel="noreferrer">Rich Results Test ↗</a>
+      <a class="btn btn-sm" href="${escapeHtml(validatorUrl)}" target="_blank" rel="noreferrer">Schema.org Validator ↗</a>
+    </div>
+    ${items.length === 0
+      ? emptyState('No structured data (JSON-LD, Microdata, RDFa) found on this page.')
+      : `
+        <div class="stack-list">
+          ${items.map((item, idx) => {
+            const v = validateSchemaItem(item)
+            const typeTitle = (item.types && item.types.length ? item.types.join(' / ') : 'Unknown')
+            const statusBadge = v.parseError
+              ? badge('Parse error', 'err')
+              : v.missingRequired.length > 0
+                ? badge(`${v.missingRequired.length} missing`, 'err')
+                : v.missingRecommended.length > 0
+                  ? badge(`${v.missingRecommended.length} rec`, 'warn')
+                  : badge('OK', 'ok')
+            const openByDefault = idx === 0 || v.status === 'error'
+            const sourceHtml = item.format === 'json-ld'
+              ? (v.parseError ? escapeHtml(item.raw) : highlightJson(item.raw))
+              : escapeHtml(item.raw)
+
+            const propsHtml = v.filledKeys.length === 0
+              ? '<div class="muted" style="font-size:12px">No filled properties</div>'
+              : `
+                <div class="schema-props">
+                  ${v.filledKeys.map(k => `
+                    <div class="schema-prop">
+                      <div class="schema-prop-key">${escapeHtml(k)}</div>
+                      <div class="schema-prop-val">${renderSchemaValue(item.data[k], 0)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              `
+
+            return `
+              <div class="schema-card${openByDefault ? ' is-open' : ''}" data-schema-idx="${idx}">
+                <div class="schema-head" data-schema-toggle="${idx}">
+                  <div class="schema-head-left">
+                    <span class="schema-chevron">▶</span>
+                    <span class="schema-type">${escapeHtml(typeTitle)}</span>
+                    ${badge(formatFormatLabel(item.format), 'outline')}
+                    ${statusBadge}
+                  </div>
+                  <span class="card-hint">${v.filledKeys.length} fields</span>
+                </div>
+                <div class="schema-body">
+                  ${v.parseError
+                    ? `<div class="schema-alert err"><div class="schema-alert-title">Invalid JSON-LD</div><div>${escapeHtml(v.parseError)}</div></div>`
+                    : ''}
+                  ${v.missingRequired.length > 0
+                    ? `
+                      <div class="schema-alert err">
+                        <div class="schema-alert-title">Missing required</div>
+                        <div class="badge-row">${v.missingRequired.map(f => badge(f, 'err')).join('')}</div>
+                      </div>
+                    `
+                    : ''}
+                  ${v.missingRecommended.length > 0
+                    ? `
+                      <details class="schema-rec-details">
+                        <summary>Missing recommended (${v.missingRecommended.length})</summary>
+                        <div class="badge-row">${v.missingRecommended.map(f => badge(f, 'warn')).join('')}</div>
+                      </details>
+                    `
+                    : ''}
+                  ${!v.parseError ? propsHtml : ''}
+                  <div class="schema-actions">
+                    <button type="button" class="btn btn-sm" data-schema-source="${idx}">Source</button>
+                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-json="${idx}">Copy JSON</button>` : ''}
+                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-script="${idx}">Copy &lt;script&gt;</button>` : ''}
+                  </div>
+                  <pre class="schema-source" data-schema-source-box="${idx}">${sourceHtml}</pre>
+                </div>
+              </div>
+            `
+          }).join('')}
+        </div>
+      `}
+  `
+
+  document.getElementById('schema-copy-all')?.addEventListener('click', (e) => {
+    const allScript = buildAllSchemasScript(schema)
+    if (allScript) void copyWithFeedback(allScript, e.currentTarget)
+  })
+
+  root.querySelectorAll('[data-schema-toggle]').forEach((head) => {
+    head.addEventListener('click', () => {
+      const card = head.closest('.schema-card')
+      card?.classList.toggle('is-open')
+    })
+  })
+
+  root.querySelectorAll('[data-schema-source]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = btn.getAttribute('data-schema-source')
+      const box = root.querySelector(`[data-schema-source-box="${idx}"]`)
+      if (!box) return
+      const open = box.classList.toggle('is-open')
+      btn.textContent = open ? 'Hide source' : 'Source'
+    })
+  })
+
+  root.querySelectorAll('[data-schema-copy-json]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-schema-copy-json'))
+      const item = items[idx]
+      if (!item?.data) return
+      void copyWithFeedback(JSON.stringify(item.data, null, 2), btn)
+    })
+  })
+
+  root.querySelectorAll('[data-schema-copy-script]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-schema-copy-script'))
+      const item = items[idx]
+      if (!item?.data) return
+      void copyWithFeedback(formatSchemaAsScript(item.data), btn)
+    })
+  })
+}
+
 function renderKeywords() {
   const root = document.getElementById('tab-keywords')
   const checks = pageData ? keywordChecks(pageData) : keywords.map(phrase => ({
@@ -463,6 +708,7 @@ function renderAll() {
   renderLinks()
   renderHeadings()
   renderContent()
+  renderSchema()
   renderKeywords()
 }
 
