@@ -2,7 +2,7 @@
 
 const KEYWORDS_STORAGE = 'seoAppLiveKeywords'
 const THEME_STORAGE = 'seoAppLiveTheme'
-const TAB_IDS = ['overview', 'meta', 'images', 'links', 'headings', 'content', 'schema', 'keywords']
+const TAB_IDS = ['overview', 'meta', 'images', 'links', 'headings', 'content', 'schema', 'keywords', 'stats']
 
 /** @type {ReturnType<typeof parseLivePage> | null} */
 let pageData = null
@@ -58,6 +58,11 @@ const appSync = {
   matchedProject: null,
   adding: false,
   error: null,
+  cockpitPageId: null,
+  cockpitStatus: 'idle',
+  cockpit: null,
+  cockpitError: null,
+  actionBusy: false,
 }
 let appSyncSeq = 0
 
@@ -91,6 +96,36 @@ function resetAppSync() {
   appSync.matchedProject = null
   appSync.adding = false
   appSync.error = null
+  appSync.cockpitPageId = null
+  appSync.cockpitStatus = 'idle'
+  appSync.cockpit = null
+  appSync.cockpitError = null
+  appSync.actionBusy = false
+}
+
+async function loadCockpitIfNeeded({ force = false } = {}) {
+  const pageId = appSync.page?.id
+  if (!window.seoApi?.isConnected() || !pageId) return
+  if (!force && appSync.cockpitPageId === pageId && (appSync.cockpitStatus === 'ok' || appSync.cockpitStatus === 'loading')) {
+    return
+  }
+  appSync.cockpitPageId = pageId
+  appSync.cockpitStatus = 'loading'
+  appSync.cockpitError = null
+  renderStats()
+  try {
+    const data = await window.seoApi.getSitePageCockpit(pageId, '28d')
+    if (appSync.page?.id !== pageId) return
+    appSync.cockpit = data
+    appSync.cockpitStatus = 'ok'
+  }
+  catch (err) {
+    if (appSync.page?.id !== pageId) return
+    appSync.cockpit = null
+    appSync.cockpitStatus = 'error'
+    appSync.cockpitError = err instanceof Error ? err.message : String(err)
+  }
+  renderStats()
 }
 
 async function syncAppPage(url, { force = false } = {}) {
@@ -132,6 +167,10 @@ async function syncAppPage(url, { force = false } = {}) {
   renderOverview()
   renderMeta()
   renderKeywords()
+  renderStats()
+  if (activeTab === 'stats' && appSync.status === 'matched') {
+    void loadCockpitIfNeeded({ force })
+  }
 }
 
 function systemPrefersDark() {
@@ -1080,6 +1119,167 @@ function renderKeywords() {
   })
 }
 
+function fmtNum(val) {
+  if (val == null || Number.isNaN(Number(val))) return '—'
+  return Number(val).toLocaleString()
+}
+
+function fmtPct(val) {
+  if (val == null || Number.isNaN(Number(val))) return '—'
+  const n = Number(val)
+  const pct = n <= 1 ? n * 100 : n
+  return `${pct.toFixed(1)}%`
+}
+
+function renderStats() {
+  const root = document.getElementById('tab-stats')
+  if (!root) return
+
+  if (!window.seoApi?.isConnected()) {
+    root.innerHTML = emptyState('Connect to SEO App in Settings to view GSC, GA, backlinks & quick actions.', 'bar-chart')
+    return
+  }
+
+  if (appSync.status === 'loading') {
+    root.innerHTML = emptyState('Syncing page with SEO App…', 'refresh')
+    return
+  }
+
+  if (appSync.status !== 'matched' || !appSync.page) {
+    root.innerHTML = emptyState('This page is not tracked in SEO App yet.', 'bar-chart')
+    return
+  }
+
+  const page = appSync.page
+  const cockpit = appSync.cockpit
+  const search = cockpit?.search?.metrics
+  const traffic = cockpit?.traffic?.metrics
+  const backlinks = cockpit?.backlinks
+  const textDoc = page.textDocument
+
+  const gscHtml = appSync.cockpitStatus === 'loading'
+    ? '<div class="muted">Loading metrics…</div>'
+    : search
+      ? `
+        <div class="grid cols-2">
+          ${stat('Clicks', fmtNum(search.clicks))}
+          ${stat('Impressions', fmtNum(search.impressions))}
+          ${stat('CTR', fmtPct(search.ctr))}
+          ${stat('Avg position', search.position != null ? Number(search.position).toFixed(1) : '—')}
+        </div>
+      `
+      : '<div class="muted">No GSC data for this page (28d)</div>'
+
+  const gaHtml = appSync.cockpitStatus === 'loading'
+    ? '<div class="muted">Loading metrics…</div>'
+    : traffic
+      ? `
+        <div class="grid cols-2">
+          ${stat('Sessions', fmtNum(traffic.sessions))}
+          ${stat('Users', fmtNum(traffic.users ?? traffic.totalUsers ?? traffic.activeUsers))}
+          ${stat('Pageviews', fmtNum(traffic.screenPageViews ?? traffic.pageviews))}
+          ${stat('Engagement', fmtPct(traffic.engagementRate))}
+        </div>
+      `
+      : '<div class="muted">No GA data for this page (28d)</div>'
+
+  const blItems = Array.isArray(backlinks?.items) ? backlinks.items.slice(0, 5) : []
+  const backlinksHtml = appSync.cockpitStatus === 'loading'
+    ? '<div class="muted">Loading backlinks…</div>'
+    : !backlinks || backlinks.total === 0
+      ? '<div class="muted">No incoming backlinks</div>'
+      : `
+        <div class="stack-list">
+          ${blItems.map(link => `
+            <div class="stack-item">
+              <a class="stack-url" href="${escapeHtml(link.donorUrl || link.url || '#')}" target="_blank" rel="noreferrer">${escapeHtml(link.donorUrl || link.url || '—')}</a>
+              <div class="badge-row">
+                ${link.status ? badge(link.status, link.status === 'active' || link.status === 'ok' ? 'ok' : 'warn') : ''}
+                ${link.anchor ? badge(link.anchor, 'outline') : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `
+
+  const docHtml = textDoc
+    ? `
+      <div class="card stats-section">
+        <div class="card-label-row">
+          <div class="card-label">Linked document</div>
+          ${textDoc.status ? `<span class="mini-pill">${escapeHtml(textDoc.status)}</span>` : ''}
+        </div>
+        <div class="card-value">${escapeHtml(textDoc.title)}</div>
+        ${textDoc.driveUrl ? `<a class="stack-url" style="margin-top:4px;display:inline-block" href="${escapeHtml(textDoc.driveUrl)}" target="_blank" rel="noreferrer">Open in Google Drive ↗</a>` : ''}
+      </div>
+    `
+    : ''
+
+  root.innerHTML = `
+    <div class="stats-actions">
+      <button type="button" id="btn-stat-audit" class="btn btn-primary btn-sm" ${appSync.actionBusy ? 'disabled' : ''}>
+        ${btnLabel('refresh', 'Run audit')}
+      </button>
+      <button type="button" id="btn-stat-sync-ref" class="btn btn-sm" ${appSync.actionBusy ? 'disabled' : ''}>
+        ${btnLabel('check', 'Sync reference')}
+      </button>
+    </div>
+
+    ${appSync.cockpitError ? `<div class="settings-alert" style="margin-bottom:10px">${icon('alert-circle', 14)}<span>${escapeHtml(appSync.cockpitError)}</span></div>` : ''}
+
+    <div class="stats-section">
+      <h2 class="section-title">Google Search Console (28d)</h2>
+      ${gscHtml}
+    </div>
+
+    <div class="stats-section">
+      <h2 class="section-title">Google Analytics (28d)</h2>
+      ${gaHtml}
+    </div>
+
+    <div class="stats-section">
+      <h2 class="section-title">Backlinks${backlinks ? ` (${backlinks.total})` : ''}</h2>
+      ${backlinksHtml}
+    </div>
+
+    ${docHtml}
+  `
+
+  root.querySelector('#btn-stat-audit')?.addEventListener('click', async () => {
+    if (appSync.actionBusy || !page.id) return
+    appSync.actionBusy = true
+    renderStats()
+    try {
+      await window.seoApi.auditSitePage(page.id)
+      setStatus('Audit enqueued in SEO App', 'ok')
+    }
+    catch (err) {
+      setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    }
+    finally {
+      appSync.actionBusy = false
+      renderStats()
+    }
+  })
+
+  root.querySelector('#btn-stat-sync-ref')?.addEventListener('click', async () => {
+    if (appSync.actionBusy || !page.id) return
+    appSync.actionBusy = true
+    renderStats()
+    try {
+      await window.seoApi.syncSitePageReference(page.id)
+      setStatus('Reference sync enqueued', 'ok')
+    }
+    catch (err) {
+      setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    }
+    finally {
+      appSync.actionBusy = false
+      renderStats()
+    }
+  })
+}
+
 function renderAll() {
   renderHeader()
   renderOverview()
@@ -1090,6 +1290,7 @@ function renderAll() {
   renderContent()
   renderSchema()
   renderKeywords()
+  renderStats()
 }
 
 function setTab(id) {
@@ -1101,6 +1302,9 @@ function setTab(id) {
   document.querySelectorAll('.panel').forEach((panel) => {
     panel.classList.toggle('active', panel.id === `tab-${id}`)
   })
+  if (id === 'stats' && appSync.status === 'matched') {
+    void loadCockpitIfNeeded()
+  }
 }
 
 async function getActiveTab() {

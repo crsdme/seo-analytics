@@ -291,6 +291,24 @@ async function removePageKeyword(id) {
   })
 }
 
+async function getSitePageCockpit(sitePageId, period = '28d') {
+  return apiFetch(`/api/site-pages/cockpit?sitePageId=${encodeURIComponent(sitePageId)}&period=${encodeURIComponent(period)}`)
+}
+
+async function auditSitePage(sitePageId) {
+  return apiFetch('/api/site-pages/audit', {
+    method: 'POST',
+    body: JSON.stringify({ ids: [sitePageId] }),
+  })
+}
+
+async function syncSitePageReference(sitePageId) {
+  return apiFetch('/api/site-pages/sync-reference', {
+    method: 'POST',
+    body: JSON.stringify({ ids: [sitePageId] }),
+  })
+}
+
 window.seoApi = {
   DEFAULT_BASE_URL,
   loadAuth,
@@ -307,4 +325,7 @@ window.seoApi = {
   createSitePage,
   addPageKeyword,
   removePageKeyword,
+  getSitePageCockpit,
+  auditSitePage,
+  syncSitePageReference,
 }

@@ -320,7 +320,7 @@ a {
 /* Tabs */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   padding: 3px;
   background: var(--muted);
@@ -329,7 +329,7 @@ a {
 
 @media (min-width: 560px) {
   .tabs {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(9, minmax(0, 1fr));
   }
 }
 
@@ -1576,5 +1576,20 @@ tbody tr:hover {
 
 .kw-local-details[open] summary {
   margin-bottom: 8px;
+}
+
+.stats-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.stats-section {
+  margin-top: 12px;
+}
+
+.stats-section:first-child {
+  margin-top: 0;
 }
 
