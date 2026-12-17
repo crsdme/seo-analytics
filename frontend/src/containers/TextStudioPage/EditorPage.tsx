@@ -41,7 +41,7 @@ import {
   useTextDocument,
   useTextRevisions,
 } from '@/api/hooks/text'
-import { LanguageButton, PermissionGate, SelectMenu } from '@/components'
+import { LanguageButton, PermissionGate, SelectMenu, ThemeButton } from '@/components'
 import { Button, Input } from '@/components/ui'
 
 import { EMPTY_BRIEF, buildCopyPayload } from './brief-helpers'
@@ -538,6 +538,7 @@ export function TextStudioEditorPage() {
                 <Cloud className="h-3.5 w-3.5" />
               </Button>
             </PermissionGate>
+            <ThemeButton size="icon-sm" variant="ghost" />
             <LanguageButton size="icon-sm" variant="ghost" />
             <Button size="sm" onClick={() => void runCheck()} disabled={checkMut.isPending}>
               {checkMut.isPending ? <Loader2 className="animate-spin" /> : <SearchCheck className="h-3.5 w-3.5" />}
@@ -560,6 +561,7 @@ export function TextStudioEditorPage() {
               setDirty(true)
             }}
           />
+          <ThemeButton size="icon-sm" variant="ghost" />
           <LanguageButton size="icon-sm" variant="ghost" />
           <Button size="sm" variant="outline" onClick={() => void onSave()}>
             <Save className="h-4 w-4" />

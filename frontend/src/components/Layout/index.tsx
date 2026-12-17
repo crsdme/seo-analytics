@@ -5,6 +5,7 @@ import { LanguageButton } from '@/components/LanguageButton'
 import { LayoutSidebar } from '@/components/LayoutSidebar'
 import { NotificationBell } from '@/components/NotificationBell'
 import { LoginDialog } from '@/components/LoginDialog'
+import { ThemeButton } from '@/components/ThemeButton'
 import {
   Separator,
   SidebarInset,
@@ -32,6 +33,7 @@ export default function Layout() {
               </div>
               <div className="ml-auto flex items-center gap-2 px-4">
                 <NotificationBell />
+                <ThemeButton />
                 <LanguageButton />
               </div>
             </header>
