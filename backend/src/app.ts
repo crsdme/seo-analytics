@@ -35,7 +35,22 @@ export function createApp() {
   app.use(helmet())
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true)
+          return
+        }
+        const allowed = Array.isArray(env.CORS_ORIGIN) ? env.CORS_ORIGIN : [env.CORS_ORIGIN]
+        if (
+          allowed.includes(origin) ||
+          origin.startsWith('chrome-extension://') ||
+          origin.startsWith('edge-extension://')
+        ) {
+          callback(null, true)
+          return
+        }
+        callback(null, false)
+      },
       credentials: true,
     }),
   )

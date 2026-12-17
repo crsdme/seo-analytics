@@ -1,4 +1,4 @@
-/* global icon, mountIcons, parseLivePage, validateSchemaItem, summarizeSchema, highlightJson, formatSchemaAsScript, buildAllSchemasScript */
+/* global icon, mountIcons, seoApi, parseLivePage, validateSchemaItem, summarizeSchema, highlightJson, formatSchemaAsScript, buildAllSchemasScript */
 
 const KEYWORDS_STORAGE = 'seoAppLiveKeywords'
 const THEME_STORAGE = 'seoAppLiveTheme'
@@ -27,10 +27,18 @@ const el = {
   path: document.getElementById('page-path'),
   url: document.getElementById('page-url'),
   status: document.getElementById('scan-status'),
+  settings: document.getElementById('btn-settings'),
+  connDot: document.getElementById('conn-dot'),
+  settingsView: document.getElementById('settings-view'),
+  liveView: document.getElementById('live-view'),
   refresh: document.getElementById('btn-refresh'),
   theme: document.getElementById('btn-theme'),
   tabs: document.getElementById('tabs'),
 }
+
+let settingsOpen = false
+let authBusy = false
+let authError = ''
 
 function systemPrefersDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -887,6 +895,178 @@ async function scanActiveTab({ force = false, attempt = 0 } = {}) {
   }
 }
 
+/** @type {'ok' | 'offline' | null} */
+let sessionHealth = null
+
+function connectionState() {
+  if (!window.seoApi.isConnected()) return 'local'
+  return sessionHealth === 'offline' ? 'offline' : 'online'
+}
+
+function updateConnectionIndicator() {
+  const state = connectionState()
+  el.connDot?.classList.toggle('is-online', state === 'online')
+  el.connDot?.classList.toggle('is-warn', state === 'offline')
+  if (el.settings) {
+    const auth = window.seoApi.getAuthState()
+    const name = auth.user?.name || auth.user?.login || 'user'
+    el.settings.title = state === 'online'
+      ? `SEO App · ${name}`
+      : state === 'offline'
+        ? 'SEO App · server unreachable'
+        : 'Connect to SEO App'
+    el.settings.setAttribute('aria-label', el.settings.title)
+  }
+}
+
+function setSettingsOpen(open) {
+  settingsOpen = open
+  authError = ''
+  el.liveView.hidden = open
+  el.settingsView.hidden = !open
+  el.settings?.setAttribute('aria-pressed', String(open))
+  if (open) renderSettingsView()
+}
+
+function settingsAlert(text, tone = 'error') {
+  if (!text) return ''
+  return `
+    <div class="settings-alert${tone === 'warn' ? ' is-warn' : ''}" role="alert">
+      ${icon('alert-circle', 14)}<span>${escapeHtml(text)}</span>
+    </div>
+  `
+}
+
+function renderConnectedCard(auth, state) {
+  const name = auth.user?.name || auth.user?.login || 'User'
+  const badge = state === 'offline'
+    ? '<span class="settings-badge is-warn">Unreachable</span>'
+    : '<span class="settings-badge is-online">Connected</span>'
+  return `
+    <div class="settings-card">
+      <div class="settings-account">
+        <span class="settings-avatar">${escapeHtml(name.slice(0, 1))}</span>
+        <div class="settings-account-info">
+          <span class="settings-account-name">${escapeHtml(name)}</span>
+          <span class="settings-account-sub">${escapeHtml(auth.user?.login || '')}</span>
+        </div>
+        ${badge}
+      </div>
+      <div class="settings-rows">
+        <div class="settings-row"><span>Server</span><span class="mono">${escapeHtml(auth.baseUrl)}</span></div>
+        <div class="settings-row"><span>Permissions</span><span>${auth.user?.permissions?.length ?? 0}</span></div>
+      </div>
+      ${state === 'offline' ? settingsAlert('Server is not responding. Live audit keeps working locally.', 'warn') : ''}
+      ${settingsAlert(authError)}
+      <div class="settings-actions">
+        <button type="button" id="btn-auth-check" class="settings-btn" ${authBusy ? 'disabled' : ''}>
+          ${icon('refresh', 14)}<span>Check</span>
+        </button>
+        <button type="button" id="btn-auth-logout" class="settings-btn" ${authBusy ? 'disabled' : ''}>
+          ${icon('log-out', 14)}<span>Disconnect</span>
+        </button>
+      </div>
+    </div>
+  `
+}
+
+function renderLoginCard(auth) {
+  return `
+    <form id="auth-login-form" class="settings-card settings-form" novalidate>
+      <div class="settings-field">
+        <label for="auth-url">Server URL</label>
+        <input id="auth-url" class="settings-input mono" type="url" required spellcheck="false"
+          placeholder="${escapeHtml(window.seoApi.DEFAULT_BASE_URL)}" value="${escapeHtml(auth.baseUrl)}" />
+        <span class="settings-hint">Backend API address, not the web app (e.g. port 3001)</span>
+      </div>
+      <div class="settings-field">
+        <label for="auth-login">Login</label>
+        <input id="auth-login" class="settings-input" type="text" required autocomplete="username" value="${escapeHtml(auth.user?.login || '')}" />
+      </div>
+      <div class="settings-field">
+        <label for="auth-pass">Password</label>
+        <input id="auth-pass" class="settings-input" type="password" required autocomplete="current-password" />
+      </div>
+      ${settingsAlert(authError)}
+      <button type="submit" id="btn-auth-submit" class="settings-btn is-primary">
+        ${icon('plug', 14)}<span>Connect</span>
+      </button>
+    </form>
+  `
+}
+
+function renderSettingsView() {
+  if (!el.settingsView || !settingsOpen) return
+  const auth = window.seoApi.getAuthState()
+  const state = connectionState()
+
+  el.settingsView.innerHTML = `
+    <div class="settings-nav">
+      <button type="button" id="btn-settings-back" class="btn-icon" title="Back" aria-label="Back">${icon('arrow-left')}</button>
+      <h2>SEO App connection</h2>
+    </div>
+    <p class="settings-lead">${state === 'local'
+      ? 'Sign in to pull project data for the open page. Without it the panel works locally.'
+      : 'Page data from SEO App is matched to the open tab automatically.'}</p>
+    ${state === 'local' ? renderLoginCard(auth) : renderConnectedCard(auth, state)}
+  `
+
+  el.settingsView.querySelector('#btn-settings-back')?.addEventListener('click', () => setSettingsOpen(false))
+
+  el.settingsView.querySelector('#btn-auth-logout')?.addEventListener('click', async () => {
+    await window.seoApi.logout()
+    sessionHealth = null
+    authError = ''
+    updateConnectionIndicator()
+    renderSettingsView()
+  })
+
+  el.settingsView.querySelector('#btn-auth-check')?.addEventListener('click', async () => {
+    authBusy = true
+    renderSettingsView()
+    await checkSession()
+    authBusy = false
+    renderSettingsView()
+  })
+
+  const form = el.settingsView.querySelector('#auth-login-form')
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const submit = form.querySelector('#btn-auth-submit')
+    const alertBox = form.querySelector('.settings-alert')
+    alertBox?.remove()
+    submit.disabled = true
+    submit.innerHTML = `${icon('refresh', 14, 'spin')}<span>Connecting…</span>`
+    try {
+      await window.seoApi.login(
+        form.querySelector('#auth-url').value,
+        form.querySelector('#auth-login').value,
+        form.querySelector('#auth-pass').value,
+      )
+      sessionHealth = 'ok'
+      authError = ''
+      updateConnectionIndicator()
+      renderSettingsView()
+    }
+    catch (err) {
+      authError = err instanceof Error ? err.message : String(err)
+      submit.disabled = false
+      submit.innerHTML = `${icon('plug', 14)}<span>Connect</span>`
+      submit.insertAdjacentHTML('beforebegin', settingsAlert(authError))
+    }
+  })
+}
+
+async function checkSession() {
+  const result = await window.seoApi.verifySession()
+  sessionHealth = result === 'ok' ? 'ok' : result === 'offline' ? 'offline' : null
+  updateConnectionIndicator()
+}
+
+el.settings?.addEventListener('click', () => {
+  setSettingsOpen(!settingsOpen)
+})
+
 el.tabs?.addEventListener('click', (event) => {
   const btn = event.target.closest('.tab')
   if (!btn?.dataset.tab) return
@@ -931,11 +1111,16 @@ async function init() {
   themePref = savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
     ? savedTheme
     : 'system'
+  await window.seoApi.loadAuth()
   mountIcons()
   applyTheme()
+  updateConnectionIndicator()
   setTab('overview')
   renderAll()
   scheduleScanActiveTab('manual')
+  if (window.seoApi.isConnected()) {
+    void checkSession().then(renderSettingsView)
+  }
 }
 
 void init()

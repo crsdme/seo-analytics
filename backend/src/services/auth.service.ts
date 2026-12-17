@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import {
+  type AuthTokenResponse,
   type AuthUserDTO,
   type LoginPayload,
   successResponse,
@@ -36,6 +37,7 @@ export async function login(payload: LoginPayload) {
     response: successResponse({ user: dto }, 'Logged in'),
     accessToken: signAccess(dto),
     refreshToken: signRefresh(dto.id),
+    user: dto,
   }
 }
 
@@ -73,7 +75,17 @@ export async function refresh(refreshToken: string | undefined) {
     response: successResponse({ user: dto }, 'Refreshed'),
     accessToken: signAccess(dto),
     refreshToken: signRefresh(dto.id),
+    user: dto,
   }
+}
+
+/** Token-mode envelope for clients that can't use httpOnly cookies. */
+export function toTokenResponse(result: { accessToken: string, refreshToken: string, user: AuthUserDTO }) {
+  return successResponse<AuthTokenResponse>({
+    user: result.user,
+    accessToken: result.accessToken,
+    refreshToken: result.refreshToken,
+  }, 'Logged in')
 }
 
 /** Parse JWT-style duration (`15m`, `7d`) into cookie maxAge ms. */

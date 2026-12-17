@@ -12,9 +12,18 @@ export type AuthedRequest = Request & {
 
 type AccessTokenPayload = AuthUserDTO & { typ: 'access' }
 
+function extractAccessToken(req: Request): string | undefined {
+  const authHeader = req.headers.authorization
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim()
+    if (bearer) return bearer
+  }
+  return req.cookies?.access_token as string | undefined
+}
+
 export function requireAuth(req: AuthedRequest, _res: Response, next: NextFunction) {
   try {
-    const token = req.cookies?.access_token as string | undefined
+    const token = extractAccessToken(req)
     if (!token) throw new UnauthorizedError()
     const payload = jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload
     if (payload.typ !== 'access') throw new UnauthorizedError()

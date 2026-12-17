@@ -26,3 +26,17 @@ export type LoginQuery = z.input<typeof loginBodySchema>
 export type LoginPayload = z.output<typeof loginBodySchema>
 
 export const parseLogin = (input: unknown) => loginBodySchema.parse(input)
+
+/** Token-mode auth for clients without cookies (browser extension). */
+export const refreshTokenBodySchema = z.object({
+  refreshToken: z.string().min(1),
+})
+
+export type RefreshTokenQuery = z.input<typeof refreshTokenBodySchema>
+export type RefreshTokenPayload = z.output<typeof refreshTokenBodySchema>
+
+export type AuthTokenResponse = {
+  user: AuthUserDTO
+  accessToken: string
+  refreshToken: string
+}

@@ -1,5 +1,5 @@
 import type { Response } from 'express'
-import type { LoginPayload } from '@seo/shared'
+import type { LoginPayload, RefreshTokenPayload } from '@seo/shared'
 import { successResponse } from '@seo/shared'
 import type { AuthedRequest } from '../middleware/auth.middleware.js'
 import * as authService from '../services/auth.service.js'
@@ -27,6 +27,18 @@ export async function refresh(req: AuthedRequest, res: Response) {
   const result = await authService.refresh(refreshToken)
   setAuthCookies(res, result.accessToken, result.refreshToken)
   res.json(result.response)
+}
+
+export async function tokenLogin(req: AuthedRequest, res: Response) {
+  const payload = req.validated as LoginPayload
+  const result = await authService.login(payload)
+  res.json(authService.toTokenResponse(result))
+}
+
+export async function tokenRefresh(req: AuthedRequest, res: Response) {
+  const payload = req.validated as RefreshTokenPayload
+  const result = await authService.refresh(payload.refreshToken)
+  res.json(authService.toTokenResponse(result))
 }
 
 export async function logout(_req: AuthedRequest, res: Response) {
