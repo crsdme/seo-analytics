@@ -26,6 +26,8 @@ Not included (needs app API later): GSC, GA, backlinks CRM, Drive docs, referenc
 
 Keywords are stored locally in the extension; they are not synced to the app yet.
 
+Sections shown in the tab bar can be customized in settings (gear button) — untick the ones you don't need. The choice is stored locally (`chrome.storage`) and applies immediately; at least one section always stays enabled.
+
 ## Files
 
 - `manifest.json` — MV3 + side panel

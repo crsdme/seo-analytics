@@ -2,7 +2,30 @@
 
 const KEYWORDS_STORAGE = 'seoAppLiveKeywords'
 const THEME_STORAGE = 'seoAppLiveTheme'
+const TABS_STORAGE = 'seoAppLiveVisibleTabs'
 const TAB_IDS = ['overview', 'meta', 'images', 'links', 'headings', 'content', 'schema', 'keywords', 'stats']
+const TAB_LABELS = {
+  overview: 'Overview',
+  meta: 'Meta',
+  images: 'Images',
+  links: 'Links',
+  headings: 'Headings',
+  content: 'Content',
+  schema: 'Schema',
+  keywords: 'Keywords',
+  stats: 'Stats',
+}
+const TAB_ICONS = {
+  overview: 'overview',
+  meta: 'meta',
+  images: 'image',
+  links: 'link',
+  headings: 'heading',
+  content: 'text',
+  schema: 'braces',
+  keywords: 'tag',
+  stats: 'bar-chart',
+}
 
 /** @type {ReturnType<typeof parseLivePage> | null} */
 let pageData = null
@@ -10,6 +33,8 @@ let pageData = null
 let keywords = []
 /** @type {'system' | 'light' | 'dark'} */
 let themePref = 'system'
+/** Sections shown in the tab bar; user-customizable in settings, at least one always stays enabled. */
+let visibleTabs = [...TAB_IDS]
 let activeTab = 'overview'
 let scanning = false
 /** @type {number | null} */
@@ -20,8 +45,8 @@ let boundTabUrl = null
 let scanTimer = null
 /** Re-run after an in-flight scan if a forced refresh arrived meanwhile. */
 let pendingForceScan = false
-/** Schema cards / source boxes the user expanded; kept across rescans of the same URL. */
-const schemaUi = { url: null, openCards: new Set(), openSources: new Set() }
+/** Schema cards / source boxes the user expanded and active search query; kept across rescans of the same URL. */
+const schemaUi = { url: null, openCards: new Set(), openSources: new Set(), query: '' }
 
 const el = {
   path: document.getElementById('page-path'),
@@ -200,6 +225,35 @@ async function setThemePref(next) {
   applyTheme()
 }
 
+/** Keep only known tab ids, in canonical order; fall back to all tabs for corrupt/empty values. */
+function normalizeVisibleTabs(stored) {
+  if (!Array.isArray(stored)) return [...TAB_IDS]
+  const filtered = TAB_IDS.filter(id => stored.includes(id))
+  return filtered.length > 0 ? filtered : [...TAB_IDS]
+}
+
+function isTabVisible(id) {
+  return visibleTabs.includes(id)
+}
+
+function firstVisibleTab() {
+  return visibleTabs[0] || 'overview'
+}
+
+function applyVisibleTabs() {
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.hidden = !isTabVisible(btn.dataset.tab)
+  })
+  document.querySelectorAll('.panel').forEach((panel) => {
+    const id = panel.id.replace(/^tab-/, '')
+    if (!isTabVisible(id)) panel.classList.remove('active')
+  })
+}
+
+async function saveVisibleTabs() {
+  await chrome.storage.local.set({ [TABS_STORAGE]: visibleTabs })
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -352,7 +406,7 @@ function renderAppBar(metaCmp) {
     const p = appSync.page
     const groups = Array.isArray(p.groups) ? p.groups.slice(0, 2) : []
     const extraGroups = (p.groups?.length ?? 0) - groups.length
-    const unmatchPill = metaCmp.unmatchCount > 0
+    const unmatchPill = metaCmp.unmatchCount > 0 && isTabVisible('meta')
       ? `<button type="button" class="mini-pill is-warn clickable" data-goto="meta" title="View meta differences">${metaCmp.unmatchCount} unmatch</button>`
       : ''
     return `
@@ -449,7 +503,7 @@ function renderOverview() {
 
   const preview = checks.slice(0, 8)
   const kwTable = checks.length === 0
-    ? emptyState('Add phrases in the Keywords tab')
+    ? emptyState(isTabVisible('keywords') ? 'Add phrases in the Keywords tab' : 'No keyword phrases')
     : `
       <div class="table-wrap">
         <table>
@@ -473,7 +527,7 @@ function renderOverview() {
           </tbody>
         </table>
       </div>
-      ${checks.length > preview.length
+      ${checks.length > preview.length && isTabVisible('keywords')
         ? `<button type="button" class="btn btn-sm" data-goto="keywords">+${checks.length - preview.length} more…</button>`
         : ''}
     `
@@ -485,10 +539,12 @@ function renderOverview() {
       ${chip('H1', h1ChipVal, h1Tone, 'heading')}
       ${chip('Links', String(links?.total ?? 0), links?.total ? 'ok' : 'muted', 'link')}
       ${chip('Images', `${images?.withoutAlt ?? 0} without ALT`, images?.withoutAlt ? 'warn' : 'ok', 'image')}
+      ${isTabVisible('schema') ? `
       <div class="chip ${schemaTone} clickable" data-goto="schema" role="button" tabindex="0" title="Open Schema tab">
         <div class="chip-label">${icon('braces', 12)}Schema</div>
         <div class="chip-value">${escapeHtml(schemaValue)}</div>
       </div>
+      ` : ''}
       ${chip('Keywords', kwValue, kwTone, 'tag')}
     </div>
     <div class="grid">
@@ -747,37 +803,137 @@ async function copyWithFeedback(text, btn) {
   }
 }
 
-function renderSchemaValue(val, depth = 0) {
+function parseSchemaQuery(rawQuery) {
+  const raw = String(rawQuery || '').trim()
+  if (!raw) return null
+  const lower = raw.toLowerCase()
+  const compact = lower.replace(/\s+/g, '')
+  return { raw, lower, compact }
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function matchesSchemaText(text, q) {
+  if (!q || text == null) return false
+  const hay = String(text).toLowerCase()
+  if (hay.includes(q.lower)) return true
+  if (q.compact && q.compact !== q.lower && hay.includes(q.compact)) return true
+  return false
+}
+
+function highlightSchemaText(text, q) {
+  const str = String(text ?? '')
+  if (!q) return escapeHtml(str)
+  const patterns = [escapeRegExp(q.raw)]
+  if (q.compact && q.compact !== q.lower) {
+    patterns.push(escapeRegExp(q.compact))
+  }
+  const re = new RegExp(`(${patterns.join('|')})`, 'gi')
+  let out = ''
+  let lastIndex = 0
+  let match
+  while ((match = re.exec(str)) !== null) {
+    if (match.index > lastIndex) {
+      out += escapeHtml(str.slice(lastIndex, match.index))
+    }
+    out += `<mark class="schema-mark">${escapeHtml(match[0])}</mark>`
+    lastIndex = re.lastIndex
+    if (match[0].length === 0) break
+  }
+  if (lastIndex < str.length) {
+    out += escapeHtml(str.slice(lastIndex))
+  }
+  return out
+}
+
+function countSchemaValueMatches(val, q, depth = 0) {
+  if (!q || val == null) return 0
+  if (typeof val === 'boolean' || typeof val === 'number' || typeof val === 'string') {
+    return matchesSchemaText(val, q) ? 1 : 0
+  }
+  if (depth >= 5) return 0
+  if (Array.isArray(val)) {
+    let count = 0
+    for (const item of val) {
+      if (item != null && item !== '') {
+        count += countSchemaValueMatches(item, q, depth + 1)
+      }
+    }
+    return count
+  }
+  if (typeof val === 'object') {
+    let count = 0
+    const keys = Object.keys(val).filter(k => k !== '@context' && val[k] != null && val[k] !== '')
+    for (const k of keys) {
+      if (matchesSchemaText(k, q)) count += 1
+      count += countSchemaValueMatches(val[k], q, depth + 1)
+    }
+    return count
+  }
+  return matchesSchemaText(val, q) ? 1 : 0
+}
+
+function countSchemaItemMatches(item, v, q) {
+  if (!q) return 0
+  let count = 0
+  const typeTitle = (item.types && item.types.length ? item.types.join(' / ') : 'Unknown')
+  if (matchesSchemaText(typeTitle, q)) count += 1
+  if (matchesSchemaText(formatFormatLabel(item.format), q)) count += 1
+  if (v.parseError) {
+    if (matchesSchemaText(v.parseError, q)) count += 1
+    if (matchesSchemaText(item.raw, q)) count += 1
+    return count
+  }
+  for (const k of v.filledKeys) {
+    if (matchesSchemaText(k, q)) count += 1
+    count += countSchemaValueMatches(item.data[k], q, 0)
+  }
+  for (const f of v.missingRequired) {
+    if (matchesSchemaText(f, q)) count += 1
+  }
+  for (const f of v.missingRecommended) {
+    if (matchesSchemaText(f, q)) count += 1
+  }
+  return count
+}
+
+function renderSchemaValue(val, depth = 0, q = null) {
   if (val == null) return '<span class="muted">—</span>'
   if (typeof val === 'boolean' || typeof val === 'number') {
-    return `<span class="mono">${escapeHtml(String(val))}</span>`
+    return `<span class="mono">${highlightSchemaText(String(val), q)}</span>`
   }
   if (typeof val === 'string') {
     const trimmed = val.trim()
     if (!trimmed) return '<span class="muted">—</span>'
     if (/^https?:\/\//i.test(trimmed)) {
-      return `<a class="stack-url" href="${escapeHtml(trimmed)}" target="_blank" rel="noreferrer">${escapeHtml(trimmed)}</a>`
+      return `<a class="stack-url" href="${escapeHtml(trimmed)}" target="_blank" rel="noreferrer">${highlightSchemaText(trimmed, q)}</a>`
     }
-    return escapeHtml(trimmed)
+    return highlightSchemaText(trimmed, q)
   }
   if (Array.isArray(val)) {
     const nonEmpty = val.filter(v => v != null && v !== '')
     if (nonEmpty.length === 0) return '<span class="muted">—</span>'
     if (nonEmpty.every(v => typeof v !== 'object')) {
-      return nonEmpty.map(v => renderSchemaValue(v, depth + 1)).join(', ')
+      return nonEmpty.map(v => renderSchemaValue(v, depth + 1, q)).join(', ')
     }
     const label = `[${nonEmpty.length} items]`
     if (depth >= 4) return `<span class="muted">${label}</span>`
+    const hasChildMatch = q ? countSchemaValueMatches(nonEmpty, q, depth) > 0 : false
     return `
-      <details class="schema-nested">
+      <details class="schema-nested"${hasChildMatch ? ' open' : ''}>
         <summary>${label}</summary>
         <div class="schema-props">
-          ${nonEmpty.map((item, idx) => `
-            <div class="schema-prop">
-              <div class="schema-prop-key">#${idx + 1}</div>
-              <div class="schema-prop-val">${renderSchemaValue(item, depth + 1)}</div>
-            </div>
-          `).join('')}
+          ${nonEmpty.map((item, idx) => {
+            const itemMatch = q ? countSchemaValueMatches(item, q, depth + 1) > 0 : false
+            return `
+              <div class="schema-prop${itemMatch ? ' is-match' : ''}">
+                <div class="schema-prop-key">#${idx + 1}</div>
+                <div class="schema-prop-val">${renderSchemaValue(item, depth + 1, q)}</div>
+              </div>
+            `
+          }).join('')}
         </div>
       </details>
     `
@@ -787,22 +943,26 @@ function renderSchemaValue(val, depth = 0) {
     const typeLabel = val['@type']
       ? (Array.isArray(val['@type']) ? val['@type'].join(', ') : String(val['@type']))
       : 'Object'
-    if (depth >= 4) return `<span class="muted">${escapeHtml(typeLabel)}</span>`
+    if (depth >= 4) return `<span class="muted">${highlightSchemaText(typeLabel, q)}</span>`
+    const hasChildMatch = q ? countSchemaValueMatches(val, q, depth) > 0 : false
     return `
-      <details class="schema-nested">
-        <summary>${escapeHtml(typeLabel)} (${keys.filter(k => !k.startsWith('@')).length})</summary>
+      <details class="schema-nested"${hasChildMatch ? ' open' : ''}>
+        <summary>${highlightSchemaText(typeLabel, q)} (${keys.filter(k => !k.startsWith('@')).length})</summary>
         <div class="schema-props">
-          ${keys.map(k => `
-            <div class="schema-prop">
-              <div class="schema-prop-key">${escapeHtml(k)}</div>
-              <div class="schema-prop-val">${renderSchemaValue(val[k], depth + 1)}</div>
-            </div>
-          `).join('')}
+          ${keys.map((k) => {
+            const propMatch = q ? (matchesSchemaText(k, q) || countSchemaValueMatches(val[k], q, depth + 1) > 0) : false
+            return `
+              <div class="schema-prop${propMatch ? ' is-match' : ''}">
+                <div class="schema-prop-key">${highlightSchemaText(k, q)}</div>
+                <div class="schema-prop-val">${renderSchemaValue(val[k], depth + 1, q)}</div>
+              </div>
+            `
+          }).join('')}
         </div>
       </details>
     `
   }
-  return escapeHtml(String(val))
+  return highlightSchemaText(String(val), q)
 }
 
 function formatFormatLabel(format) {
@@ -810,6 +970,181 @@ function formatFormatLabel(format) {
   if (format === 'microdata') return 'Microdata'
   if (format === 'rdfa') return 'RDFa'
   return format
+}
+
+function renderSchemaResults(root, items) {
+  const resultsEl = root.querySelector('#schema-results')
+  const metaEl = root.querySelector('#schema-search-meta')
+  const clearBtn = root.querySelector('#schema-search-clear')
+  if (!resultsEl) return
+
+  const q = parseSchemaQuery(schemaUi.query)
+  if (clearBtn) clearBtn.hidden = !schemaUi.query
+
+  const entries = items.map((item, idx) => {
+    const v = validateSchemaItem(item)
+    const matches = q ? countSchemaItemMatches(item, v, q) : 0
+    return { item, idx, v, matches }
+  })
+
+  const visibleEntries = q ? entries.filter(e => e.matches > 0) : entries
+  const totalMatches = q ? visibleEntries.reduce((acc, e) => acc + e.matches, 0) : 0
+
+  if (metaEl) {
+    if (q) {
+      metaEl.hidden = false
+      metaEl.textContent = visibleEntries.length === 0
+        ? `No matches for "${q.raw}"`
+        : `${visibleEntries.length} of ${items.length} schemas · ${totalMatches} ${totalMatches === 1 ? 'match' : 'matches'}`
+    }
+    else {
+      metaEl.hidden = true
+      metaEl.textContent = ''
+    }
+  }
+
+  if (visibleEntries.length === 0) {
+    resultsEl.innerHTML = emptyState(`No schema items match "${q ? q.raw : ''}".`, 'search')
+    return
+  }
+
+  resultsEl.innerHTML = `
+    <div class="stack-list">
+      ${visibleEntries.map(({ item, idx, v, matches }) => {
+        const typeTitle = (item.types && item.types.length ? item.types.join(' / ') : 'Unknown')
+        const statusBadge = v.parseError
+          ? badge('Parse error', 'err', 'alert-circle')
+          : v.missingRequired.length > 0
+            ? badge(`${v.missingRequired.length} missing`, 'err', 'alert-circle')
+            : v.missingRecommended.length > 0
+              ? badge(`${v.missingRecommended.length} recommended`, 'warn', 'alert-triangle')
+              : badge('Valid', 'ok', 'check-circle')
+        const toneClass = v.status === 'error' ? 'is-err' : v.status === 'warn' ? 'is-warn' : 'is-ok'
+        const isOpen = q ? true : schemaUi.openCards.has(String(idx))
+        const sourceOpen = schemaUi.openSources.has(String(idx))
+        const sourceHtml = item.format === 'json-ld'
+          ? (v.parseError ? escapeHtml(item.raw) : highlightJson(item.raw))
+          : escapeHtml(item.raw)
+
+        const propsHtml = v.filledKeys.length === 0
+          ? '<div class="muted" style="font-size:12px">No filled properties</div>'
+          : `
+            <div class="schema-props">
+              ${v.filledKeys.map((k) => {
+                const propMatch = q ? (matchesSchemaText(k, q) || countSchemaValueMatches(item.data[k], q, 0) > 0) : false
+                return `
+                  <div class="schema-prop${propMatch ? ' is-match' : ''}">
+                    <div class="schema-prop-key">${highlightSchemaText(k, q)}</div>
+                    <div class="schema-prop-val">${renderSchemaValue(item.data[k], 0, q)}</div>
+                  </div>
+                `
+              }).join('')}
+            </div>
+          `
+
+        return `
+          <div class="schema-card ${toneClass}${isOpen ? ' is-open' : ''}" data-schema-idx="${idx}">
+            <button type="button" class="schema-head" data-schema-toggle="${idx}" aria-expanded="${isOpen}">
+              <span class="schema-head-left">
+                ${icon('chevron-right', 14, 'schema-chevron')}
+                <span class="schema-type">${highlightSchemaText(typeTitle, q)}</span>
+                ${badge(formatFormatLabel(item.format), 'outline')}
+                ${statusBadge}
+                ${q ? `<span class="schema-match-badge">${matches} ${matches === 1 ? 'match' : 'matches'}</span>` : ''}
+              </span>
+              <span class="card-hint">${v.filledKeys.length} fields</span>
+            </button>
+            <div class="schema-body">
+              ${v.parseError
+                ? `
+                  <div class="schema-alert err">
+                    ${icon('alert-circle', 14)}
+                    <div class="schema-alert-body">
+                      <div class="schema-alert-title">Invalid JSON-LD</div>
+                      <div>${highlightSchemaText(v.parseError, q)}</div>
+                    </div>
+                  </div>
+                `
+                : ''}
+              ${v.missingRequired.length > 0
+                ? `
+                  <div class="schema-alert err">
+                    ${icon('alert-circle', 14)}
+                    <div class="schema-alert-body">
+                      <div class="schema-alert-title">Missing required</div>
+                      <div class="badge-row">${v.missingRequired.map(f => badge(f, 'err')).join('')}</div>
+                    </div>
+                  </div>
+                `
+                : ''}
+              ${v.missingRecommended.length > 0
+                ? `
+                  <details class="schema-rec-details"${q && v.missingRecommended.some(f => matchesSchemaText(f, q)) ? ' open' : ''}>
+                    <summary>
+                      ${icon('alert-triangle', 14)}
+                      <span>Missing recommended (${v.missingRecommended.length})</span>
+                      ${icon('chevron-right', 14, 'summary-chevron')}
+                    </summary>
+                    <div class="badge-row">${v.missingRecommended.map(f => badge(f, 'warn')).join('')}</div>
+                  </details>
+                `
+                : ''}
+              ${!v.parseError ? propsHtml : ''}
+              <div class="schema-actions">
+                <button type="button" class="btn btn-sm" data-schema-source="${idx}" aria-expanded="${sourceOpen}">${btnLabel('code', sourceOpen ? 'Hide source' : 'Source')}</button>
+                ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-json="${idx}">${btnLabel('copy', 'JSON')}</button>` : ''}
+                ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-script="${idx}">${btnLabel('copy', '<script>')}</button>` : ''}
+              </div>
+              <pre class="schema-source${sourceOpen ? ' is-open' : ''}" data-schema-source-box="${idx}">${sourceHtml}</pre>
+            </div>
+          </div>
+        `
+      }).join('')}
+    </div>
+  `
+
+  resultsEl.querySelectorAll('[data-schema-toggle]').forEach((head) => {
+    head.addEventListener('click', () => {
+      const card = head.closest('.schema-card')
+      if (!card) return
+      const open = card.classList.toggle('is-open')
+      head.setAttribute('aria-expanded', String(open))
+      const idx = head.getAttribute('data-schema-toggle')
+      if (open) schemaUi.openCards.add(idx)
+      else schemaUi.openCards.delete(idx)
+    })
+  })
+
+  resultsEl.querySelectorAll('[data-schema-source]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = btn.getAttribute('data-schema-source')
+      const box = resultsEl.querySelector(`[data-schema-source-box="${idx}"]`)
+      if (!box) return
+      const open = box.classList.toggle('is-open')
+      if (open) schemaUi.openSources.add(idx)
+      else schemaUi.openSources.delete(idx)
+      btn.innerHTML = btnLabel('code', open ? 'Hide source' : 'Source')
+      btn.setAttribute('aria-expanded', String(open))
+    })
+  })
+
+  resultsEl.querySelectorAll('[data-schema-copy-json]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-schema-copy-json'))
+      const item = items[idx]
+      if (!item?.data) return
+      void copyWithFeedback(JSON.stringify(item.data, null, 2), btn)
+    })
+  })
+
+  resultsEl.querySelectorAll('[data-schema-copy-script]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-schema-copy-script'))
+      const item = items[idx]
+      if (!item?.data) return
+      void copyWithFeedback(formatSchemaAsScript(item.data), btn)
+    })
+  })
 }
 
 function renderSchema() {
@@ -830,6 +1165,7 @@ function renderSchema() {
     schemaUi.url = pageData.url
     schemaUi.openCards.clear()
     schemaUi.openSources.clear()
+    schemaUi.query = ''
     if (items.length === 1) schemaUi.openCards.add('0')
   }
 
@@ -847,95 +1183,31 @@ function renderSchema() {
     ${items.length === 0
       ? emptyState('No structured data (JSON-LD, Microdata, RDFa) found on this page.', 'braces')
       : `
-        <div class="stack-list">
-          ${items.map((item, idx) => {
-            const v = validateSchemaItem(item)
-            const typeTitle = (item.types && item.types.length ? item.types.join(' / ') : 'Unknown')
-            const statusBadge = v.parseError
-              ? badge('Parse error', 'err', 'alert-circle')
-              : v.missingRequired.length > 0
-                ? badge(`${v.missingRequired.length} missing`, 'err', 'alert-circle')
-                : v.missingRecommended.length > 0
-                  ? badge(`${v.missingRecommended.length} recommended`, 'warn', 'alert-triangle')
-                  : badge('Valid', 'ok', 'check-circle')
-            const toneClass = v.status === 'error' ? 'is-err' : v.status === 'warn' ? 'is-warn' : 'is-ok'
-            const isOpen = schemaUi.openCards.has(String(idx))
-            const sourceOpen = schemaUi.openSources.has(String(idx))
-            const sourceHtml = item.format === 'json-ld'
-              ? (v.parseError ? escapeHtml(item.raw) : highlightJson(item.raw))
-              : escapeHtml(item.raw)
-
-            const propsHtml = v.filledKeys.length === 0
-              ? '<div class="muted" style="font-size:12px">No filled properties</div>'
-              : `
-                <div class="schema-props">
-                  ${v.filledKeys.map(k => `
-                    <div class="schema-prop">
-                      <div class="schema-prop-key">${escapeHtml(k)}</div>
-                      <div class="schema-prop-val">${renderSchemaValue(item.data[k], 0)}</div>
-                    </div>
-                  `).join('')}
-                </div>
-              `
-
-            return `
-              <div class="schema-card ${toneClass}${isOpen ? ' is-open' : ''}" data-schema-idx="${idx}">
-                <button type="button" class="schema-head" data-schema-toggle="${idx}" aria-expanded="${isOpen}">
-                  <span class="schema-head-left">
-                    ${icon('chevron-right', 14, 'schema-chevron')}
-                    <span class="schema-type">${escapeHtml(typeTitle)}</span>
-                    ${badge(formatFormatLabel(item.format), 'outline')}
-                    ${statusBadge}
-                  </span>
-                  <span class="card-hint">${v.filledKeys.length} fields</span>
-                </button>
-                <div class="schema-body">
-                  ${v.parseError
-                    ? `
-                      <div class="schema-alert err">
-                        ${icon('alert-circle', 14)}
-                        <div class="schema-alert-body">
-                          <div class="schema-alert-title">Invalid JSON-LD</div>
-                          <div>${escapeHtml(v.parseError)}</div>
-                        </div>
-                      </div>
-                    `
-                    : ''}
-                  ${v.missingRequired.length > 0
-                    ? `
-                      <div class="schema-alert err">
-                        ${icon('alert-circle', 14)}
-                        <div class="schema-alert-body">
-                          <div class="schema-alert-title">Missing required</div>
-                          <div class="badge-row">${v.missingRequired.map(f => badge(f, 'err')).join('')}</div>
-                        </div>
-                      </div>
-                    `
-                    : ''}
-                  ${v.missingRecommended.length > 0
-                    ? `
-                      <details class="schema-rec-details">
-                        <summary>
-                          ${icon('alert-triangle', 14)}
-                          <span>Missing recommended (${v.missingRecommended.length})</span>
-                          ${icon('chevron-right', 14, 'summary-chevron')}
-                        </summary>
-                        <div class="badge-row">${v.missingRecommended.map(f => badge(f, 'warn')).join('')}</div>
-                      </details>
-                    `
-                    : ''}
-                  ${!v.parseError ? propsHtml : ''}
-                  <div class="schema-actions">
-                    <button type="button" class="btn btn-sm" data-schema-source="${idx}" aria-expanded="${sourceOpen}">${btnLabel('code', sourceOpen ? 'Hide source' : 'Source')}</button>
-                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-json="${idx}">${btnLabel('copy', 'JSON')}</button>` : ''}
-                    ${item.data ? `<button type="button" class="btn btn-sm" data-schema-copy-script="${idx}">${btnLabel('copy', '<script>')}</button>` : ''}
-                  </div>
-                  <pre class="schema-source${sourceOpen ? ' is-open' : ''}" data-schema-source-box="${idx}">${sourceHtml}</pre>
-                </div>
-              </div>
-            `
-          }).join('')}
+        <div class="schema-search">
+          <div class="schema-search-box">
+            ${icon('search', 14, 'schema-search-icon')}
+            <input
+              type="text"
+              id="schema-search-input"
+              class="schema-search-input"
+              value="${escapeHtml(schemaUi.query)}"
+              placeholder="Search type, key, or value (url, name, potentialAction…)"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Search schema and microdata"
+            />
+            <button
+              type="button"
+              id="schema-search-clear"
+              class="schema-search-clear"
+              title="Clear search"
+              aria-label="Clear search"
+              ${schemaUi.query ? '' : 'hidden'}
+            >${icon('x', 13)}</button>
+          </div>
+          <div id="schema-search-meta" class="schema-search-meta" hidden></div>
         </div>
+        <div id="schema-results"></div>
       `}
   `
 
@@ -944,48 +1216,34 @@ function renderSchema() {
     if (allScript) void copyWithFeedback(allScript, e.currentTarget)
   })
 
-  root.querySelectorAll('[data-schema-toggle]').forEach((head) => {
-    head.addEventListener('click', () => {
-      const card = head.closest('.schema-card')
-      if (!card) return
-      const open = card.classList.toggle('is-open')
-      head.setAttribute('aria-expanded', String(open))
-      const idx = head.getAttribute('data-schema-toggle')
-      if (open) schemaUi.openCards.add(idx)
-      else schemaUi.openCards.delete(idx)
-    })
-  })
+  if (items.length > 0) {
+    renderSchemaResults(root, items)
 
-  root.querySelectorAll('[data-schema-source]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = btn.getAttribute('data-schema-source')
-      const box = root.querySelector(`[data-schema-source-box="${idx}"]`)
-      if (!box) return
-      const open = box.classList.toggle('is-open')
-      if (open) schemaUi.openSources.add(idx)
-      else schemaUi.openSources.delete(idx)
-      btn.innerHTML = btnLabel('code', open ? 'Hide source' : 'Source')
-      btn.setAttribute('aria-expanded', String(open))
-    })
-  })
+    const input = root.querySelector('#schema-search-input')
+    const clearBtn = root.querySelector('#schema-search-clear')
 
-  root.querySelectorAll('[data-schema-copy-json]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.getAttribute('data-schema-copy-json'))
-      const item = items[idx]
-      if (!item?.data) return
-      void copyWithFeedback(JSON.stringify(item.data, null, 2), btn)
+    input?.addEventListener('input', () => {
+      schemaUi.query = input.value
+      renderSchemaResults(root, items)
     })
-  })
 
-  root.querySelectorAll('[data-schema-copy-script]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.getAttribute('data-schema-copy-script'))
-      const item = items[idx]
-      if (!item?.data) return
-      void copyWithFeedback(formatSchemaAsScript(item.data), btn)
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && input.value) {
+        e.preventDefault()
+        input.value = ''
+        schemaUi.query = ''
+        renderSchemaResults(root, items)
+      }
     })
-  })
+
+    clearBtn?.addEventListener('click', () => {
+      if (!input) return
+      input.value = ''
+      schemaUi.query = ''
+      renderSchemaResults(root, items)
+      input.focus()
+    })
+  }
 }
 
 function renderKeywords() {
@@ -1294,7 +1552,7 @@ function renderAll() {
 }
 
 function setTab(id) {
-  if (!TAB_IDS.includes(id)) id = 'overview'
+  if (!TAB_IDS.includes(id) || !isTabVisible(id)) id = firstVisibleTab()
   activeTab = id
   document.querySelectorAll('.tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === id)
@@ -1509,6 +1767,77 @@ function renderLoginCard(auth) {
   `
 }
 
+function renderSectionsSettingsCard() {
+  const allShown = visibleTabs.length === TAB_IDS.length
+  return `
+    <div class="settings-card">
+      <div class="settings-card-head">
+        <div>
+          <div class="settings-card-title">Sections</div>
+          <div class="settings-hint" id="sections-hint">Choose which sections appear in the panel. Changes apply immediately.</div>
+        </div>
+        <button type="button" id="btn-sections-all" class="settings-btn settings-btn-mini" ${allShown ? 'disabled' : ''}>Show all</button>
+      </div>
+      <div class="settings-toggles">
+        ${TAB_IDS.map(id => `
+          <label class="settings-toggle-row">
+            <span class="settings-toggle-label">${icon(TAB_ICONS[id], 14)}<span>${escapeHtml(TAB_LABELS[id])}</span></span>
+            <input type="checkbox" data-visible-tab="${id}" ${visibleTabs.includes(id) ? 'checked' : ''} aria-label="Show ${escapeHtml(TAB_LABELS[id])} section" />
+          </label>
+        `).join('')}
+      </div>
+      <div class="settings-hint" id="sections-count">${visibleTabs.length} of ${TAB_IDS.length} shown</div>
+    </div>
+  `
+}
+
+function updateSectionsSettingsMeta({ blocked = false } = {}) {
+  const count = el.settingsView?.querySelector('#sections-count')
+  if (count) count.textContent = `${visibleTabs.length} of ${TAB_IDS.length} shown`
+  const showAll = el.settingsView?.querySelector('#btn-sections-all')
+  if (showAll) showAll.disabled = visibleTabs.length === TAB_IDS.length
+  const hint = el.settingsView?.querySelector('#sections-hint')
+  if (hint) {
+    hint.textContent = blocked
+      ? 'At least one section must stay enabled.'
+      : 'Choose which sections appear in the panel. Changes apply immediately.'
+    hint.classList.toggle('is-warn', blocked)
+  }
+}
+
+async function applyVisibleTabsSelection(next) {
+  visibleTabs = next
+  await saveVisibleTabs()
+  applyVisibleTabs()
+  if (!visibleTabs.includes(activeTab)) setTab(firstVisibleTab())
+  updateSectionsSettingsMeta()
+}
+
+function bindSectionsSettings() {
+  el.settingsView.querySelectorAll('[data-visible-tab]').forEach((checkbox) => {
+    checkbox.addEventListener('change', async () => {
+      const id = checkbox.getAttribute('data-visible-tab')
+      const next = TAB_IDS.filter((tabId) => {
+        if (tabId === id) return checkbox.checked
+        return visibleTabs.includes(tabId)
+      })
+      if (next.length === 0) {
+        checkbox.checked = true
+        updateSectionsSettingsMeta({ blocked: true })
+        return
+      }
+      await applyVisibleTabsSelection(next)
+    })
+  })
+
+  el.settingsView.querySelector('#btn-sections-all')?.addEventListener('click', async () => {
+    await applyVisibleTabsSelection([...TAB_IDS])
+    el.settingsView.querySelectorAll('[data-visible-tab]').forEach((checkbox) => {
+      checkbox.checked = true
+    })
+  })
+}
+
 function renderSettingsView() {
   if (!el.settingsView || !settingsOpen) return
   const auth = window.seoApi.getAuthState()
@@ -1523,7 +1852,10 @@ function renderSettingsView() {
       ? 'Sign in to pull project data for the open page. Without it the panel works locally.'
       : 'Page data from SEO App is matched to the open tab automatically.'}</p>
     ${state === 'local' ? renderLoginCard(auth) : renderConnectedCard(auth, state)}
+    ${renderSectionsSettingsCard()}
   `
+
+  bindSectionsSettings()
 
   el.settingsView.querySelector('#btn-settings-back')?.addEventListener('click', () => setSettingsOpen(false))
 
@@ -1625,8 +1957,9 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 })
 
 async function init() {
-  const stored = await chrome.storage.local.get([KEYWORDS_STORAGE, THEME_STORAGE])
+  const stored = await chrome.storage.local.get([KEYWORDS_STORAGE, THEME_STORAGE, TABS_STORAGE])
   keywords = Array.isArray(stored[KEYWORDS_STORAGE]) ? stored[KEYWORDS_STORAGE] : []
+  visibleTabs = normalizeVisibleTabs(stored[TABS_STORAGE])
   const savedTheme = stored[THEME_STORAGE]
   themePref = savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
     ? savedTheme
@@ -1634,6 +1967,7 @@ async function init() {
   await window.seoApi.loadAuth()
   mountIcons()
   applyTheme()
+  applyVisibleTabs()
   updateConnectionIndicator()
   setTab('overview')
   renderAll()
